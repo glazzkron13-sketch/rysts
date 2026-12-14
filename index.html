@@ -63,14 +63,20 @@
       <div style="font-size:10px;opacity:0.75;margin-top:2px;" id="time-txt">☀️ День 1 · 12:00</div>
     </div>
 
-    <div class="res-box">
+        <div class="res-box">
       <div class="pill">🪵 <span id="res-wood">0</span></div>
       <div class="pill">🪨 <span id="res-stone">0</span></div>
+      <div class="pill">⛏️ <span id="res-metalore">0</span></div>
+      <div class="pill">🔩 <span id="res-metal">0</span></div>
+      <div class="pill">💛 <span id="res-sulfur">0</span></div>
+      <div class="pill">🌿 <span id="res-cloth">0</span></div>
       <div class="pill">⚙️ <span id="res-scrap">0</span></div>
       <div class="pill">🥩 <span id="res-meat">2</span></div>
+      <div class="pill">🔸 <span id="res-ammo">0</span></div>
       <button class="hud-btn" id="open-craft-btn">🔨 Крафт</button>
       <button class="hud-btn sec" id="open-lb-btn">🏆</button>
     </div>
+
   </div>
 
   <div class="joy-zone" id="joy-zone"><div class="joy-knob" id="joy-knob"></div></div>
@@ -124,16 +130,24 @@
     let nick = localStorage.getItem('r3d_nick') || ('Выживший #' + uid.slice(-4));
     el('player-nick').value = nick;
 
-    let state = JSON.parse(localStorage.getItem('r3d_save') || 'null') || {
-      hp: 100, food: 100, water: 100, days: 1, kills: 0,
-      wood: 0, stone: 0, scrap: 0, meat: 2,
+       let state = JSON.parse(localStorage.getItem('r3d_save') || 'null') || {
+      hp: 100, food: 100, water: 100, days: 1, kills: 0, armor: 0,
+      wood: 0, stone: 0, metalOre: 0, metal: 0, sulfur: 0, cloth: 0, scrap: 0, meat: 2, ammo: 0,
+      bag: null,
       slots: new Array(
-        { id: 'rock', name: 'Камень', icon: '🪨', dmg: 12, woodMult: 1, stoneMult: 1, count: 1 },
+        { id: 'rock', name: 'Камень', icon: '🪨', dmg: 14, woodMult: 1, stoneMult: 1, count: 1 },
         null, null, null, null, null
       ),
       activeSlot: 0,
       builds: new Array()
     };
+    state.metalOre = state.metalOre || 0;
+    state.metal = state.metal || 0;
+    state.sulfur = state.sulfur || 0;
+    state.cloth = state.cloth || 0;
+    state.ammo = state.ammo || 0;
+    state.armor = state.armor || 0;
+
 
     function saveGame() {
       localStorage.setItem('r3d_save', JSON.stringify(state));
@@ -181,14 +195,42 @@
       el('hp-txt').textContent = Math.ceil(state.hp);
       el('food-txt').textContent = Math.ceil(state.food);
       el('water-txt').textContent = Math.ceil(state.water);
-      el('res-wood').textContent = state.wood;
+           el('res-wood').textContent = state.wood;
       el('res-stone').textContent = state.stone;
+      el('res-metalore').textContent = state.metalOre;
+      el('res-metal').textContent = state.metal;
+      el('res-sulfur').textContent = state.sulfur;
+      el('res-cloth').textContent = state.cloth;
       el('res-scrap').textContent = state.scrap;
       el('res-meat').textContent = state.meat;
+      el('res-ammo').textContent = state.ammo;
     }
 
-       // Процедурные звуки (WebAudio API без внешних файлов)
-    let audioCtx = null;
+
+           // Реалистичные многослойные звуки в стиле Rust (WebAudio API + генератор шума и резонансные фильтры)
+    let audioCtx = null, noiseBuf = null;
+    function getNoiseBuffer(ctx) {
+      if (noiseBuf) return noiseBuf;
+      const len = ctx.sampleRate * 1.0;
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      noiseBuf = buf;
+      return buf;
+    }
+    function playNoiseBurst(ctx, now, dur, filterType, freq, q, vol) {
+      const src = ctx.createBufferSource();
+      src.buffer = getNoiseBuffer(ctx);
+      const flt = ctx.createBiquadFilter();
+      flt.type = filterType;
+      flt.frequency.setValueAtTime(freq, now);
+      flt.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vol, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      src.connect(flt); flt.connect(g); g.connect(ctx.destination);
+      src.start(now); src.stop(now + dur);
+    }
     function playSfx(type, pitchShift = 0) {
       try {
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -197,67 +239,103 @@
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.connect(gain); gain.connect(audioCtx.destination);
+
         if (type === 'swing') {
+          // Свист воздуха при взмахе как в Rust
+          playNoiseBurst(audioCtx, now, 0.14, 'bandpass', 480, 1.8, 0.22);
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.exponentialRampToValueAtTime(52, now + 0.13);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+          osc.start(now); osc.stop(now + 0.13);
+        } else if (type === 'wood') {
+          // Глухой удар топора по стволу + треск древесных волокон
+          playNoiseBurst(audioCtx, now, 0.09, 'bandpass', 950 + pitchShift * 60, 2.5, 0.34);
           osc.type = 'triangle';
-          osc.frequency.setValueAtTime(190, now);
-          osc.frequency.exponentialRampToValueAtTime(65, now + 0.12);
-          gain.gain.setValueAtTime(0.18, now);
+          osc.frequency.setValueAtTime(135 + pitchShift * 12, now);
+          osc.frequency.exponentialRampToValueAtTime(42, now + 0.12);
+          gain.gain.setValueAtTime(0.36, now);
           gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
           osc.start(now); osc.stop(now + 0.12);
-        } else if (type === 'wood') {
-          osc.type = 'square';
-          osc.frequency.setValueAtTime(145 + pitchShift * 18, now);
-          osc.frequency.exponentialRampToValueAtTime(55, now + 0.11);
-          gain.gain.setValueAtTime(0.24, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-          osc.start(now); osc.stop(now + 0.11);
         } else if (type === 'stone') {
+          // Звонкий удар кирки по камню/руде + крошка гравия
+          playNoiseBurst(audioCtx, now, 0.11, 'highpass', 1800, 1.4, 0.28);
           osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(520 + pitchShift * 45, now);
-          osc.frequency.exponentialRampToValueAtTime(180, now + 0.09);
-          gain.gain.setValueAtTime(0.2, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-          osc.start(now); osc.stop(now + 0.09);
+          osc.frequency.setValueAtTime(1180 + pitchShift * 85, now);
+          osc.frequency.exponentialRampToValueAtTime(340, now + 0.08);
+          gain.gain.setValueAtTime(0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.start(now); osc.stop(now + 0.08);
         } else if (type === 'spot') {
+          // Фирменный нарастающий звон попадания в X или искру в Rust
+          playNoiseBurst(audioCtx, now, 0.08, 'bandpass', 1400, 2.0, 0.25);
           osc.type = 'sine';
-          osc.frequency.setValueAtTime(680 + pitchShift * 70, now);
-          osc.frequency.exponentialRampToValueAtTime(980 + pitchShift * 80, now + 0.14);
-          gain.gain.setValueAtTime(0.26, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-          osc.start(now); osc.stop(now + 0.14);
+          const baseF = 560 + pitchShift * 95;
+          osc.frequency.setValueAtTime(baseF, now);
+          osc.frequency.exponentialRampToValueAtTime(baseF * 1.45, now + 0.15);
+          gain.gain.setValueAtTime(0.32, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.start(now); osc.stop(now + 0.16);
+        } else if (type === 'barrel') {
+          // Металлический гул при ударе по бочке Rust
+          playNoiseBurst(audioCtx, now, 0.15, 'bandpass', 720, 4.5, 0.32);
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(210, now);
+          osc.frequency.exponentialRampToValueAtTime(75, now + 0.18);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.start(now); osc.stop(now + 0.18);
         } else if (type === 'craft') {
+          // Металлический стук верстака Rust
+          playNoiseBurst(audioCtx, now, 0.07, 'bandpass', 1200, 2.0, 0.22);
           osc.type = 'triangle';
-          osc.frequency.setValueAtTime(340, now);
-          osc.frequency.setValueAtTime(510, now + 0.09);
-          gain.gain.setValueAtTime(0.22, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-          osc.start(now); osc.stop(now + 0.22);
+          osc.frequency.setValueAtTime(320, now);
+          osc.frequency.setValueAtTime(480, now + 0.08);
+          gain.gain.setValueAtTime(0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          osc.start(now); osc.stop(now + 0.2);
         } else if (type === 'hurt') {
+          // Хруст и глухой удар урона как в Rust
+          playNoiseBurst(audioCtx, now, 0.18, 'lowpass', 520, 1.5, 0.42);
           osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(140, now);
-          osc.frequency.linearRampToValueAtTime(55, now + 0.22);
-          gain.gain.setValueAtTime(0.3, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-          osc.start(now); osc.stop(now + 0.22);
+          osc.frequency.setValueAtTime(125, now);
+          osc.frequency.linearRampToValueAtTime(45, now + 0.24);
+          gain.gain.setValueAtTime(0.34, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.start(now); osc.stop(now + 0.24);
         }
       } catch (e) {}
     }
 
-    // Генератор процедурных текстур для реалистичной 3D-поверхности
-    function makeNoiseTex(baseHex, speckHex, repeat = 12) {
-      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+
+       // Генератор детализированных PBR-текстур 512x512 с волокнами, трещинами и нормалями рельефа
+    function makeNoiseTex(baseHex, speckHex, repeat = 12, mode = 'noise') {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = baseHex; ctx.fillRect(0, 0, 128, 128);
-      ctx.fillStyle = speckHex;
-      for (let i = 0; i < 420; i++) {
-        ctx.globalAlpha = 0.08 + Math.random() * 0.18;
-        ctx.fillRect(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 4, 2 + Math.random() * 4);
+      ctx.fillStyle = baseHex; ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 3200; i++) {
+        ctx.fillStyle = i % 2 === 0 ? speckHex : 'rgba(255,255,255,0.14)';
+        ctx.globalAlpha = 0.06 + Math.random() * 0.2;
+        const x = Math.random() * 512, y = Math.random() * 512;
+        if (mode === 'bark') {
+          ctx.fillRect(x, y, 2 + Math.random() * 3, 18 + Math.random() * 42);
+        } else if (mode === 'rock') {
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + (Math.random() - 0.5) * 28, y + (Math.random() - 0.5) * 28);
+          ctx.lineTo(x + (Math.random() - 0.5) * 28, y + (Math.random() - 0.5) * 28);
+          ctx.fill();
+        } else {
+          ctx.fillRect(x, y, 2 + Math.random() * 6, 2 + Math.random() * 6);
+        }
       }
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(repeat, repeat);
       return tex;
     }
+
 
        function makeRustBarrelTex(baseHex, bandHex, labelText) {
       const c = document.createElement('canvas'); c.width = 512; c.height = 512;
@@ -282,13 +360,15 @@
       return new THREE.CanvasTexture(c);
     }
 
-    const grassTex = makeNoiseTex('#3f6212', '#1a2e05', 28);
-    const sandTex = makeNoiseTex('#d97706', '#78350f', 28);
-    const barkTex = makeNoiseTex('#5c3317', '#1c0d04', 5);
-    const stoneTex = makeNoiseTex('#64748b', '#0f172a', 5);
+       const grassTex = makeNoiseTex('#4d6b22', '#26380e', 65, 'noise');
+    const sandTex = makeNoiseTex('#d4a359', '#8c6229', 65, 'noise');
+    const roadTex = makeNoiseTex('#334155', '#0f172a', 35, 'rock');
+    const barkTex = makeNoiseTex('#5c381c', '#1f1005', 4, 'bark');
+    const stoneTex = makeNoiseTex('#717c8a', '#1e293b', 4, 'rock');
+    const metalOreTex = makeNoiseTex('#52525b', '#b45309', 4, 'rock');
+    const sulfurOreTex = makeNoiseTex('#78716c', '#eab308', 4, 'rock');
     const blueBarrelTex = makeRustBarrelTex('#1e40af', '#eab308', 'LOOT');
     const redBarrelTex = makeRustBarrelTex('#991b1b', '#f8fafc', 'FUEL');
-
 
     const canvas = el('game-canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -297,50 +377,94 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.12;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x7dd3fc);
-    scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0075);
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.fog = new THREE.FogExp2(0x93c5fd, 0.0038);
 
-    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 280);
+    const camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.1, 460);
     const yawObj = new THREE.Object3D();
     const pitchObj = new THREE.Object3D();
-    yawObj.position.set(0, 2.2, 12);
+    yawObj.position.set(0, 2.2, 24);
     yawObj.add(pitchObj);
     pitchObj.add(camera);
     scene.add(yawObj);
 
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x365314, 0.8);
+    const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x3f6212, 0.85);
     scene.add(hemiLight);
-    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
-    sunLight.position.set(45, 75, 35);
+    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
+    sunLight.position.set(95, 145, 75);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(1024, 1024);
-    sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 180;
-    const dShadow = 68;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 15;
+    sunLight.shadow.camera.far = 360;
+    const dShadow = 155;
     sunLight.shadow.camera.left = -dShadow; sunLight.shadow.camera.right = dShadow;
     sunLight.shadow.camera.top = dShadow; sunLight.shadow.camera.bottom = -dShadow;
     scene.add(sunLight);
 
+    const MAP_RADIUS = 175;
     const waterMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(550, 550),
-      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.25, metalness: 0.35 })
+      new THREE.PlaneGeometry(1200, 1200),
+      new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.2, metalness: 0.45 })
     );
-    waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.y = -0.4; scene.add(waterMesh);
+    waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.y = -0.45; scene.add(waterMesh);
 
+        // Высота рельефа острова (плавные настоящие холмы с полной коллизией, ровная площадка под центр и дорогу)
+    function getTerrainY(x, z) {
+      const dist = Math.hypot(x, z);
+      if (dist < 28) return 0;
+      const roadFactor = Math.min(1, Math.abs(dist - 71) / 14);
+      const edgeFade = Math.max(0, Math.min(1, (MAP_RADIUS - 14 - dist) / 36));
+      const h = (Math.sin(x * 0.028) * Math.cos(z * 0.028) * 3.8 + Math.sin(x * 0.065 + z * 0.05) * 1.4);
+      return Math.max(0, h * edgeFade * roadFactor);
+    }
+
+        // Сплошной 3D-террейн высокого разрешения (строим вершины напрямую в мировых X, Y, Z — 100% совпадение с физикой)
+    const tSize = MAP_RADIUS * 2.15;
+    const tSegs = 150;
+    const terrainGeo = new THREE.PlaneGeometry(tSize, tSize, tSegs, tSegs);
+    const tPos = terrainGeo.attributes.position;
+    for (let i = 0; i < tPos.count; i++) {
+      const wx = tPos.getX(i);
+      const wz = -tPos.getY(i);
+      const d = Math.hypot(wx, wz);
+      let wy = 0;
+      if (d > MAP_RADIUS + 8) {
+        wy = -2.5;
+      } else if (d > MAP_RADIUS - 12) {
+        wy = -0.35 * ((d - (MAP_RADIUS - 12)) / 20);
+      } else {
+        wy = getTerrainY(wx, wz);
+      }
+      tPos.setXYZ(i, wx, wy, wz);
+    }
+    terrainGeo.computeVertexNormals();
     const island = new THREE.Mesh(
-      new THREE.CylinderGeometry(58, 72, 2.4, 48),
-      new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.9 })
+      terrainGeo,
+      new THREE.MeshStandardMaterial({ map: grassTex, bumpMap: grassTex, bumpScale: 0.05, roughness: 0.88 })
     );
-    island.position.y = -1.2; island.receiveShadow = true; scene.add(island);
+    island.receiveShadow = true;
+    scene.add(island);
+
+
+
+
+    // Кольцевая асфальтовая дорога как в Rust (вокруг спавнятся бочки)
+    const roadRing = new THREE.Mesh(
+      new THREE.RingGeometry(68, 74, 72),
+      new THREE.MeshStandardMaterial({ map: roadTex, bumpMap: roadTex, bumpScale: 0.04, roughness: 0.85 })
+    );
+    roadRing.rotation.x = -Math.PI / 2; roadRing.position.y = 0.03; roadRing.receiveShadow = true;
+    scene.add(roadRing);
 
     const beach = new THREE.Mesh(
-      new THREE.CylinderGeometry(67, 75, 1.4, 48),
-      new THREE.MeshStandardMaterial({ map: sandTex, roughness: 0.95 })
+      new THREE.CylinderGeometry(MAP_RADIUS + 8, MAP_RADIUS + 22, 1.6, 84),
+      new THREE.MeshStandardMaterial({ map: sandTex, bumpMap: sandTex, bumpScale: 0.03, roughness: 0.95 })
     );
-    beach.position.y = -1.1; beach.receiveShadow = true; scene.add(beach);
+    beach.position.y = -1.15; beach.receiveShadow = true; scene.add(beach);
+
 
     // Объёмные 3D-облака в небе
     const clouds = new Array();
@@ -404,19 +528,27 @@
     const interactables = new Array();
     const wolves = new Array();
 
-        function moveWeakSpot(obj) {
+            function moveWeakSpot(obj, hitPoint = null) {
       if (!obj.spotMesh) return;
+      obj.spotMesh.visible = true;
       if (obj.type === 'tree') {
-        const ang = (Math.random() - 0.5) * 2.4;
-        const h = 1.1 + Math.random() * 1.3;
-        obj.spotMesh.position.set(Math.sin(ang) * 0.46, h, Math.cos(ang) * 0.46);
+        let ang = (Math.random() - 0.5) * 2.4;
+        if (hitPoint) {
+          ang = Math.atan2(hitPoint.x - obj.mesh.position.x, hitPoint.z - obj.mesh.position.z) + (Math.random() - 0.5) * 0.85;
+        }
+        const h = 1.05 + Math.random() * 1.15;
+        obj.spotMesh.position.set(Math.sin(ang) * 0.44, h, Math.cos(ang) * 0.44);
         obj.spotMesh.lookAt(obj.mesh.position.x + Math.sin(ang) * 3, h, obj.mesh.position.z + Math.cos(ang) * 3);
-      } else if (obj.type === 'stone') {
-        const a = Math.random() * Math.PI * 2;
-        const h = 0.55 + Math.random() * 0.85;
-        obj.spotMesh.position.set(Math.cos(a) * 1.15, h, Math.sin(a) * 1.15);
+      } else if (obj.type === 'stone' || obj.type === 'metal_ore' || obj.type === 'sulfur_ore') {
+        let a = Math.random() * Math.PI * 2;
+        if (hitPoint) {
+          a = Math.atan2(hitPoint.z - obj.mesh.position.z, hitPoint.x - obj.mesh.position.x) + (Math.random() - 0.5) * 1.1;
+        }
+        const h = 0.38 + Math.random() * 0.45;
+        obj.spotMesh.position.set(Math.cos(a) * 0.68, h, Math.sin(a) * 0.68);
       }
     }
+
 
         const particles = new Array();
     function spawnParticles(pos, colorHex, count = 12) {
@@ -465,38 +597,75 @@
         grp.add(cone);
       });
 
-      const xMark = new THREE.Group();
-      const xMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
-      const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.09, 0.05), xMat); b1.rotation.z = Math.PI / 4;
-      const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.09, 0.05), xMat); b2.rotation.z = -Math.PI / 4;
-      xMark.add(b1, b2);
+          const xMark = new THREE.Group();
 
-      grp.add(xMark);
-      grp.position.set(x, 0, z);
-      scene.add(grp);
-      const tObj = { mesh: grp, spotMesh: xMark, combo: 0, radius: 0.78, type: 'tree', name: 'Сосна', hp: 100, maxHp: 100 };
-      moveWeakSpot(tObj);
-      interactables.push(tObj);
-    }
-
-    function spawnRock(x, z) {
+    function spawnRock(x, z, oreType = 'stone') {
       const grp = new THREE.Group();
-      const rockMat = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneTex, bumpScale: 0.06, roughness: 0.76, metalness: 0.08 });
-      const mainRock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.42, 1), rockMat);
-      mainRock.position.y = 0.85; mainRock.scale.set(1.22, 0.88, 1.08);
+      const isMetal = oreType === 'metal_ore';
+      const isSulfur = oreType === 'sulfur_ore';
+      const tex = isMetal ? metalOreTex : (isSulfur ? sulfurOreTex : stoneTex);
+      const rockMat = new THREE.MeshStandardMaterial({
+        map: tex,
+        bumpMap: tex,
+        bumpScale: 0.05,
+        roughness: isMetal ? 0.48 : 0.78,
+        metalness: isMetal ? 0.45 : 0.08
+      });
+      // Аккуратный реалистичный размер валуна как в Rust (по пояс игроку, не гигантский)
+      const mainRock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.76, 1), rockMat);
+      mainRock.position.y = 0.46; mainRock.scale.set(1.18, 0.82, 1.05);
       mainRock.castShadow = true; mainRock.receiveShadow = true;
 
-      const subRock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 1), rockMat);
-      subRock.position.set(0.85, 0.45, 0.55); subRock.castShadow = true;
+      const subRock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 1), rockMat);
+      subRock.position.set(0.45, 0.26, 0.3); subRock.castShadow = true;
 
-      const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.25, 0), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      // Блестящие прожилки металла или серы на поверхности камня
+      if (isMetal || isSulfur) {
+        const veinMat = new THREE.MeshStandardMaterial({
+          color: isMetal ? 0xd97706 : 0xfacc15,
+          roughness: 0.3,
+          metalness: isMetal ? 0.8 : 0.2
+        });
+        for (let v = 0; v < 4; v++) {
+          const vein = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), veinMat);
+          const va = (v * Math.PI) / 2;
+          vein.position.set(Math.cos(va) * 0.56, 0.48, Math.sin(va) * 0.56);
+          grp.add(vein);
+        }
+      }
+
+           const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      spark.visible = false;
       grp.add(mainRock, subRock, spark);
-      grp.position.set(x, 0, z);
+      grp.position.set(x, getTerrainY(x, z), z);
       scene.add(grp);
-      const rObj = { mesh: grp, spotMesh: spark, combo: 0, radius: 1.55, type: 'stone', name: 'Каменная жила', hp: 120, maxHp: 120 };
-      moveWeakSpot(rObj);
+
+      const rName = isMetal ? 'Металлическая жила' : (isSulfur ? 'Серная жила' : 'Каменная жила');
+      const rObj = { mesh: grp, spotMesh: spark, spotActive: false, combo: 0, radius: 0.92, type: oreType, name: rName, hp: 120, maxHp: 120 };
       interactables.push(rObj);
     }
+
+    function spawnHemp(x, z) {
+      const grp = new THREE.Group();
+      const stemMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.72, side: THREE.DoubleSide });
+      for (let i = 0; i < 5; i++) {
+        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.035, 0.85 + Math.random() * 0.3, 6), stemMat);
+        const a = (i * Math.PI * 2) / 5;
+        stalk.position.set(Math.cos(a) * 0.14, 0.42, Math.sin(a) * 0.14);
+        stalk.rotation.z = -Math.cos(a) * 0.22;
+        stalk.rotation.x = Math.sin(a) * 0.22;
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), leafMat);
+        crown.position.set(Math.cos(a) * 0.2, 0.82, Math.sin(a) * 0.2);
+        crown.scale.set(1.2, 0.7, 1.2);
+        grp.add(stalk, crown);
+      }
+           grp.position.set(x, getTerrainY(x, z), z);
+      scene.add(grp);
+      interactables.push({ mesh: grp, radius: 0, type: 'hemp', name: 'Куст конопли (+10 Ткани)', hp: 1, maxHp: 1 });
+    }
+
+
 
     function spawnBarrel(x, z) {
       const isFuel = Math.random() > 0.65;
@@ -531,9 +700,10 @@
       cap2.position.set(-0.2, 1.26, -0.16);
       grp.add(lid, cap1, cap2);
 
-      grp.position.set(x, 0, z);
+            grp.position.set(x, getTerrainY(x, z), z);
       grp.rotation.y = Math.random() * Math.PI * 2;
       scene.add(grp);
+
       interactables.push({
         mesh: grp,
         radius: 0.68,
@@ -555,7 +725,8 @@
         blade.rotation.z = (Math.random() - 0.5) * 0.45;
         tuft.add(blade);
       }
-      tuft.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+            const tx = Math.cos(a) * r, tz = Math.sin(a) * r;
+      tuft.position.set(tx, getTerrainY(tx, tz), tz);
       scene.add(tuft);
     }
 
@@ -566,25 +737,37 @@
       body.position.y = 0.65;
       const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.6), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
       head.position.set(0, 0.95, 0.85);
-      grp.add(body, head); grp.position.set(x, 0, z); scene.add(grp);
+      grp.add(body, head); grp.position.set(x, getTerrainY(x, z), z); scene.add(grp);
       const wObj = { mesh: grp, type: 'wolf', name: 'Дикий волк', hp: 80, maxHp: 80, atkCd: 0 };
       wolves.push(wObj); interactables.push(wObj);
     }
 
     function placeBuildMesh(b) {
+      const gy = getTerrainY(b.x, b.z);
       if (b.kind === 'foundation') {
         const m = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 3.6), new THREE.MeshLambertMaterial({ color: 0x92400e }));
-        m.position.set(b.x, 0.17, b.z); scene.add(m);
+        m.position.set(b.x, gy + 0.17, b.z); scene.add(m);
       } else if (b.kind === 'wall') {
         const m = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.8, 0.28), new THREE.MeshLambertMaterial({ color: 0xb45309 }));
-        m.position.set(b.x, 1.4, b.z); m.rotation.y = b.ry || 0; scene.add(m);
+        m.position.set(b.x, gy + 1.4, b.z); m.rotation.y = b.ry || 0; scene.add(m);
       }
     }
 
-    for (let i = 0; i < 34; i++) { const a = Math.random() * Math.PI * 2, r = 8 + Math.random() * 44; spawnTree(Math.cos(a) * r, Math.sin(a) * r); }
-    for (let i = 0; i < 18; i++) { const a = Math.random() * Math.PI * 2, r = 10 + Math.random() * 42; spawnRock(Math.cos(a) * r, Math.sin(a) * r); }
-    for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2, r = 12 + Math.random() * 45; spawnBarrel(Math.cos(a) * r, Math.sin(a) * r); }
-    for (let i = 0; i < 5; i++) { const a = Math.random() * Math.PI * 2, r = 22 + Math.random() * 28; spawnWolf(Math.cos(a) * r, Math.sin(a) * r); }
+
+        for (let i = 0; i < 95; i++) { const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 138; spawnTree(Math.cos(a) * r, Math.sin(a) * r); }
+    for (let i = 0; i < 42; i++) {
+      const a = Math.random() * Math.PI * 2, r = 16 + Math.random() * 135;
+      const kind = i % 4 === 0 ? 'metal_ore' : (i % 5 === 0 ? 'sulfur_ore' : 'stone');
+      spawnRock(Math.cos(a) * r, Math.sin(a) * r, kind);
+    }
+    for (let i = 0; i < 36; i++) { const a = Math.random() * Math.PI * 2, r = 12 + Math.random() * 130; spawnHemp(Math.cos(a) * r, Math.sin(a) * r); }
+    for (let i = 0; i < 28; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = i < 18 ? (67 + Math.random() * 8) : (18 + Math.random() * 125);
+      spawnBarrel(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2, r = 32 + Math.random() * 115; spawnWolf(Math.cos(a) * r, Math.sin(a) * r); }
+
     (state.builds || new Array()).forEach(placeBuildMesh);
     function renderCraftMenu() {
       const box = el('craft-list'); box.innerHTML = '';
@@ -672,14 +855,31 @@
         return;
       }
 
+           if (obj.type === 'hemp') {
+        state.cloth += 10;
+        playSfx('craft');
+        spawnParticles(hitPoint, 0x22c55e, 10);
+        scene.remove(obj.mesh);
+        const hi = interactables.indexOf(obj);
+        if (hi !== -1) interactables.splice(hi, 1);
+        showToast('🌿 Собрано: +10 Ткани!');
+        setTimeout(() => spawnHemp((Math.random() - 0.5) * 240, (Math.random() - 0.5) * 240), 25000);
+        updateHUD(); saveGame();
+        return;
+      }
+
       let hitWeakSpot = false;
-      if (obj.spotMesh) {
+      if (obj.spotMesh && obj.spotActive) {
         const spotWorld = new THREE.Vector3();
         obj.spotMesh.getWorldPosition(spotWorld);
-        if (hitPoint.distanceTo(spotWorld) <= 0.72) hitWeakSpot = true;
+        if (hitPoint.distanceTo(spotWorld) <= 0.68) hitWeakSpot = true;
       }
 
       if (obj.type === 'tree') {
+        if (!obj.spotActive) {
+          obj.spotActive = true;
+          moveWeakSpot(obj, hitPoint);
+        }
         obj.combo = hitWeakSpot ? Math.min(6, (obj.combo || 0) + 1) : 0;
         const spotBonus = hitWeakSpot ? (1.6 + obj.combo * 0.25) : 1;
         const gain = Math.max(1, Math.round(12 * tool.woodMult * spotBonus));
@@ -693,24 +893,34 @@
           playSfx('wood', 0);
           showToast(`+${gain} 🪵 Дерева (бей в ❌!)`);
         }
-      } else if (obj.type === 'stone') {
+      } else if (obj.type === 'stone' || obj.type === 'metal_ore' || obj.type === 'sulfur_ore') {
+        if (!obj.spotActive) {
+          obj.spotActive = true;
+          moveWeakSpot(obj, hitPoint);
+        }
         obj.combo = hitWeakSpot ? Math.min(6, (obj.combo || 0) + 1) : 0;
         const spotBonus = hitWeakSpot ? (1.6 + obj.combo * 0.25) : 1;
         const gain = Math.max(1, Math.round(10 * tool.stoneMult * spotBonus));
-        state.stone += gain; dmg *= tool.stoneMult * (hitWeakSpot ? 1.5 : 1);
-        spawnParticles(hitPoint, hitWeakSpot ? 0xfef08a : 0x94a3b8, hitWeakSpot ? 14 : 7);
+        if (obj.type === 'metal_ore') state.metalOre += gain;
+        else if (obj.type === 'sulfur_ore') state.sulfur += gain;
+        else state.stone += gain;
+        dmg *= tool.stoneMult * (hitWeakSpot ? 1.5 : 1);
+        const pCol = hitWeakSpot ? 0xfef08a : (obj.type === 'metal_ore' ? 0xd97706 : (obj.type === 'sulfur_ore' ? 0xeab308 : 0x94a3b8));
+        spawnParticles(hitPoint, pCol, hitWeakSpot ? 14 : 7);
+        const resLabel = obj.type === 'metal_ore' ? '⛏️ Руды металла' : (obj.type === 'sulfur_ore' ? '💛 Серы' : '🪨 Камня');
         if (hitWeakSpot) {
           playSfx('spot', obj.combo);
           moveWeakSpot(obj);
-          showToast(`✨ В ЖИЛУ! +${gain} 🪨 (×${obj.combo})`);
+          showToast(`✨ В ИСКРУ! +${gain} ${resLabel} (×${obj.combo})`);
         } else {
           playSfx('stone', 0);
-          showToast(`+${gain} 🪨 Камня (бей в ✨!)`);
+          showToast(`+${gain} ${resLabel} (бей в ✨!)`);
         }
-      } else if (obj.type === 'barrel') {
+           } else if (obj.type === 'barrel') {
         dmg = Math.max(18, tool.dmg);
-        playSfx('stone', 1);
+        playSfx('barrel', 1);
         spawnParticles(hitPoint, obj.isFuel ? 0xef4444 : 0x3b82f6, 14);
+
       } else if (obj.type === 'wolf') {
         playSfx('hurt');
         spawnParticles(hitPoint, 0xdc2626, 12);
@@ -735,12 +945,14 @@
           showToast('🐺 Волк повержен! +3 🥩 мяса');
           const wi = wolves.indexOf(obj); if (wi !== -1) wolves.splice(wi, 1);
           setTimeout(() => spawnWolf((Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80), 20000);
-        } else if (obj.type === 'tree') {
-          setTimeout(() => spawnTree((Math.random() - 0.5) * 85, (Math.random() - 0.5) * 85), 18000);
-        } else if (obj.type === 'stone') {
-          setTimeout(() => spawnRock((Math.random() - 0.5) * 85, (Math.random() - 0.5) * 85), 22000);
+               } else if (obj.type === 'tree') {
+          setTimeout(() => spawnTree((Math.random() - 0.5) * 260, (Math.random() - 0.5) * 260), 18000);
+        } else if (obj.type === 'stone' || obj.type === 'metal_ore' || obj.type === 'sulfur_ore') {
+          const k = obj.type;
+          setTimeout(() => spawnRock((Math.random() - 0.5) * 260, (Math.random() - 0.5) * 260, k), 22000);
         }
       }
+
       updateHUD(); saveGame();
     }
     const keys = {};
@@ -892,22 +1104,30 @@
           p.mesh.position.z += p.vz * dt;
           p.mesh.rotation.x += 7 * dt;
           p.mesh.rotation.y += 7 * dt;
-          if (p.life <= 0 || p.mesh.position.y < 0) {
+                    const pGround = getTerrainY(p.mesh.position.x, p.mesh.position.z);
+          if (p.life <= 0 || p.mesh.position.y < pGround) {
             scene.remove(p.mesh);
             particles.splice(i, 1);
           }
         }
 
         const rDist = Math.hypot(yawObj.position.x, yawObj.position.z);
-        if (rDist > 62) {
-          yawObj.position.x *= 62 / rDist;
-          yawObj.position.z *= 62 / rDist;
+        if (rDist > 168) {
+          yawObj.position.x *= 168 / rDist;
+          yawObj.position.z *= 168 / rDist;
+        }
+
+        const groundY = getTerrainY(yawObj.position.x, yawObj.position.z) + 1.8;
+        if (onGround && yawObj.position.y >= groundY - 0.6) {
+          yawObj.position.y = groundY;
+          velY = 0;
+        } else {
+          velY -= 19 * dt;
+          yawObj.position.y += velY * dt;
+          if (yawObj.position.y <= groundY) { yawObj.position.y = groundY; velY = 0; onGround = true; }
         }
 
 
-        velY -= 19 * dt;
-        yawObj.position.y += velY * dt;
-        if (yawObj.position.y <= 1.8) { yawObj.position.y = 1.8; velY = 0; onGround = true; }
 
         if (swingAnim > 0) {
           swingAnim -= dt * 4.5;
@@ -918,9 +1138,13 @@
         wolves.forEach(w => {
           const d = w.mesh.position.distanceTo(yawObj.position);
           if (d < 16 && d > 1.9) {
-            w.mesh.lookAt(yawObj.position.x, 0, yawObj.position.z);
+            const wy = getTerrainY(w.mesh.position.x, w.mesh.position.z);
+            w.mesh.position.y = wy;
+            w.mesh.lookAt(yawObj.position.x, wy, yawObj.position.z);
             w.mesh.translateZ(4.2 * dt);
+            w.mesh.position.y = getTerrainY(w.mesh.position.x, w.mesh.position.z);
           } else if (d <= 1.9) {
+
             w.atkCd -= dt;
             if (w.atkCd <= 0) {
               w.atkCd = 1.4;
