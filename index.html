@@ -63,7 +63,7 @@
       <div style="font-size:10px;opacity:0.75;margin-top:2px;" id="time-txt">☀️ День 1 · 12:00</div>
     </div>
 
-        <div class="res-box">
+            <div class="res-box">
       <div class="pill">🪵 <span id="res-wood">0</span></div>
       <div class="pill">🪨 <span id="res-stone">0</span></div>
       <div class="pill">⛏️ <span id="res-metalore">0</span></div>
@@ -76,11 +76,19 @@
       <button class="hud-btn" id="open-craft-btn">🔨 Крафт</button>
       <button class="hud-btn sec" id="open-lb-btn">🏆</button>
     </div>
+  </div>
 
+  <div id="chat-box" style="position:fixed;left:12px;top:94px;width:225px;max-height:128px;overflow-y:auto;background:rgba(15,23,42,0.62);border:1px solid rgba(255,255,255,0.14);border-radius:10px;padding:6px 8px;font-size:11px;z-index:21;pointer-events:auto;">
+    <div id="chat-msgs" style="display:flex;flex-direction:column;gap:3px;margin-bottom:4px;"></div>
+    <div style="display:flex;gap:4px;">
+      <input id="chat-inp" type="text" maxlength="60" placeholder="Чат острова..." style="flex:1;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.2);color:#fff;border-radius:6px;padding:3px 6px;font-size:11px;outline:none;" />
+      <button id="chat-send" class="hud-btn" style="padding:3px 7px;font-size:11px;">➤</button>
+    </div>
   </div>
 
   <div class="joy-zone" id="joy-zone"><div class="joy-knob" id="joy-knob"></div></div>
   <div class="mob-actions">
+    <button class="act-circle act-small" id="btn-use" title="Взаимодействие [E]">✋</button>
     <button class="act-circle act-small" id="btn-jump">⬆️</button>
     <button class="act-circle" id="btn-hit">🪓</button>
   </div>
@@ -130,7 +138,12 @@
     let nick = localStorage.getItem('r3d_nick') || ('Выживший #' + uid.slice(-4));
     el('player-nick').value = nick;
 
-       let state = JSON.parse(localStorage.getItem('r3d_save') || 'null') || {
+       let uid = localStorage.getItem('r3d_uid') || ('surv_' + Math.floor(100000 + Math.random() * 900000));
+    localStorage.setItem('r3d_uid', uid);
+    let nick = localStorage.getItem('r3d_nick') || ('Выживший #' + uid.slice(-4));
+    el('player-nick').value = nick;
+
+    let state = JSON.parse(localStorage.getItem('r3d_save') || 'null') || {
       hp: 100, food: 100, water: 100, days: 1, kills: 0, armor: 0,
       wood: 0, stone: 0, metalOre: 0, metal: 0, sulfur: 0, cloth: 0, scrap: 0, meat: 2, ammo: 0,
       bag: null,
@@ -148,9 +161,9 @@
     state.ammo = state.ammo || 0;
     state.armor = state.armor || 0;
 
-
     function saveGame() {
-      localStorage.setItem('r3d_save', JSON.stringify(state));
+      const cleanBuilds = (state.builds || new Array()).map(({ mesh, ...rest }) => rest);
+      localStorage.setItem('r3d_save', JSON.stringify({ ...state, builds: cleanBuilds }));
       fetch(`${FB_URL}/players/${uid}.json`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nick, days: state.days, kills: state.kills, scrap: state.scrap, ts: Date.now() })
@@ -162,18 +175,32 @@
       const t = el('toast');
       t.textContent = msg; t.style.opacity = '1';
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 1600);
+      toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 1700);
     }
 
-        const RECIPES = new Array(
+    const RECIPES = new Array(
       { id: 'axe', name: 'Каменный топор', icon: '🪓', desc: 'Только для рубки дерева (2.8×)', cost: { wood: 30, stone: 15 }, item: { id: 'axe', name: 'Топор', icon: '🪓', dmg: 24, woodMult: 2.8, stoneMult: 0.1, count: 1 } },
-
       { id: 'pick', name: 'Каменная кирка', icon: '⛏️', desc: 'Только для камня и руды (2.8×)', cost: { wood: 30, stone: 15 }, item: { id: 'pick', name: 'Кирка', icon: '⛏️', dmg: 22, woodMult: 0.1, stoneMult: 2.8, count: 1 } },
-      { id: 'spear', name: 'Деревянное копьё', icon: '🔱', desc: 'Только бой и бочки (45 урона)', cost: { wood: 45, stone: 0 }, item: { id: 'spear', name: 'Копьё', icon: '🔱', dmg: 45, woodMult: 0, stoneMult: 0, count: 1 } },
-
-      { id: 'found', name: 'Деревянный фундамент', icon: '🟫', desc: 'Ставит пол базы перед вами', cost: { wood: 40, stone: 0 }, build: 'foundation' },
-      { id: 'wall', name: 'Деревянная стена', icon: '🧱', desc: 'Ставит стену базы перед вами', cost: { wood: 35, stone: 0 }, build: 'wall' },
-      { id: 'camp', name: 'Костёр (лечение)', icon: '🔥', desc: 'Восстанавливает +40 HP и тепло', cost: { wood: 25, stone: 10 }, heal: 40 },
+      { id: 'spear', name: 'Деревянное копьё', icon: '🔱', desc: 'Ближний бой и бочки (45 урона)', cost: { wood: 45 }, item: { id: 'spear', name: 'Копьё', icon: '🔱', dmg: 45, woodMult: 0, stoneMult: 0, count: 1 } },
+      { id: 'hammer', name: 'Киянка строителя', icon: '🔨', desc: 'Удар по стене/двери — апгрейд (Дерево→Камень→Металл)', cost: { wood: 25 }, item: { id: 'hammer', name: 'Киянка', icon: '🔨', dmg: 5, woodMult: 0, stoneMult: 0, count: 1 } },
+      { id: 'bow', name: 'Охотничий лук', icon: '🏹', desc: 'Дальний бой (55 урона, тратит 1🔸)', cost: { wood: 50, cloth: 15 }, item: { id: 'bow', name: 'Лук', icon: '🏹', dmg: 55, ranged: true, range: 65, woodMult: 0, stoneMult: 0, count: 1 } },
+      { id: 'revolver', name: 'Револьвер', icon: '🔫', desc: 'Пистолет (65 урона, тратит 1🔸)', cost: { metal: 40, scrap: 15 }, item: { id: 'revolver', name: 'Револьвер', icon: '🔫', dmg: 65, ranged: true, range: 95, woodMult: 0, stoneMult: 0, count: 1 } },
+      { id: 'ak47', name: 'Штурмовой AK-47', icon: '💥', desc: 'Автомат (85 урона, тратит 1🔸)', cost: { metal: 120, wood: 40, scrap: 45 }, item: { id: 'ak47', name: 'AK-47', icon: '💥', dmg: 85, ranged: true, range: 140, woodMult: 0, stoneMult: 0, count: 1 } },
+      { id: 'ammo', name: 'Патроны / Стрелы (×12)', icon: '🔸', desc: 'Боеприпасы для лука и оружия', cost: { wood: 15, stone: 10, sulfur: 5 }, ammoPack: 12 },
+      { id: 'c4', name: 'Взрывчатка C4 (Рейд)', icon: '💣', desc: 'Сносит любую стену или дверь по прицелу!', cost: { sulfur: 80, metal: 40, cloth: 20 }, item: { id: 'c4', name: 'C4', icon: '💣', dmg: 500, woodMult: 0, stoneMult: 0, count: 1 } },
+      { id: 'armor_w', name: 'Деревянная броня (+25%)', icon: '🛡️', desc: 'Снижает входящий урон на 25%', cost: { wood: 60, cloth: 15 }, armorVal: 0.25 },
+      { id: 'armor_m', name: 'Металлическая броня (+50%)', icon: '🦺', desc: 'Снижает входящий урон на 50%', cost: { metal: 75, cloth: 25 }, armorVal: 0.50 },
+      { id: 'bandage', name: 'Тканевый бинт (+25 HP)', icon: '🩹', desc: 'Быстрая перевязка ран', cost: { cloth: 10 }, heal: 25 },
+      { id: 'syringe', name: 'Медшприц (+60 HP)', icon: '💉', desc: 'Мгновенное лечение в бою', cost: { metal: 15, cloth: 15, scrap: 5 }, heal: 60 },
+      { id: 'found', name: 'Фундамент базы', icon: '🟫', desc: 'Ставит пол базы перед вами', cost: { wood: 40 }, build: 'foundation' },
+      { id: 'wall', name: 'Стена базы', icon: '🧱', desc: 'Ставит стену базы перед вами', cost: { wood: 35 }, build: 'wall' },
+      { id: 'door', name: 'Дверь с кодовым замком', icon: '🚪', desc: 'Открытие и смена 4-значного кода по [E] / ✋', cost: { wood: 45, metal: 15 }, build: 'door' },
+      { id: 'box', name: 'Большой ящик лута', icon: '📦', desc: 'Хранилище на базе ([E] / ✋)', cost: { wood: 50, metal: 10 }, build: 'box' },
+      { id: 'furnace', name: 'Плавильная печь', icon: '🔥', desc: 'Переплавляет руду металла в слитки по [E]', cost: { stone: 50, wood: 25 }, build: 'furnace' },
+      { id: 'tc', name: 'Шкаф с инструментами (TC)', icon: '🗄️', desc: 'Защищает территорию базы', cost: { wood: 80 }, build: 'tc' },
+      { id: 'bag', name: 'Спальный мешок', icon: '🛏️', desc: 'Точка возрождения на вашей базе', cost: { cloth: 30 }, build: 'bag' },
+      { id: 'wb2', name: 'Верстак 2-го уровня', icon: '🛠️', desc: 'Ускоряет переработку и плавку на базе', cost: { metal: 60, scrap: 30 }, build: 'wb2' },
+      { id: 'camp', name: 'Костёр (+40 HP)', icon: '🏕️', desc: 'Согревает и восстанавливает здоровье', cost: { wood: 25, stone: 10 }, heal: 40 },
       { id: 'eat', name: 'Пожарить мясо', icon: '🍖', desc: '+45 сытости и +25 воды', cost: { meat: 1 }, eat: true }
     );
 
