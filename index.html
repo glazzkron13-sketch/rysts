@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RUST 3D — Остров Выживания</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: system-ui, -apple-system, sans-serif; color: #fff; }
+    #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+    .crosshair { position: fixed; top: 50%; left: 50%; width: 10px; height: 10px; transform: translate(-50%, -50%); pointer-events: none; z-index: 10; }
+    .crosshair::before, .crosshair::after { content: ''; position: absolute; background: rgba(255,255,255,0.85); box-shadow: 0 0 4px #000; }
+    .crosshair::before { top: 4px; left: 0; width: 10px; height: 2px; }
+    .crosshair::after { left: 4px; top: 0; width: 2px; height: 10px; }
+
+    .hud-top { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 20; gap: 8px; }
+    .bars-box { display: flex; flex-direction: column; gap: 4px; background: rgba(15, 23, 42, 0.72); padding: 7px 9px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(4px); min-width: 145px; }
+    .bar-row { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; }
+    .bar-bg { flex: 1; height: 7px; background: rgba(255,255,255,0.15); border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; transition: width 0.2s; }
+    .res-box { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; pointer-events: auto; }
+    .pill { background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(255,255,255,0.18); padding: 5px 9px; border-radius: 10px; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 4px; }
+    .hud-btn { background: rgba(245, 158, 11, 0.9); color: #111; border: none; border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .hud-btn.sec { background: rgba(30, 41, 59, 0.88); color: #fff; border: 1px solid rgba(255,255,255,0.22); }
+
+    .hotbar { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; background: rgba(15, 23, 42, 0.78); padding: 5px; border-radius: 14px; border: 1.5px solid rgba(255,255,255,0.2); z-index: 25; }
+    .slot { width: 46px; height: 46px; border-radius: 10px; background: rgba(255,255,255,0.08); border: 1.5px solid rgba(255,255,255,0.16); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 20px; position: relative; cursor: pointer; }
+    .slot.active { border-color: #fbbf24; background: rgba(251, 191, 36, 0.24); transform: translateY(-3px); }
+    .slot .num { position: absolute; top: 2px; left: 4px; font-size: 9px; opacity: 0.7; font-weight: 700; }
+    .slot .cnt { position: absolute; bottom: 1px; right: 4px; font-size: 10px; font-weight: 800; color: #fbbf24; }
+
+    .joy-zone { position: fixed; left: 16px; bottom: 72px; width: 116px; height: 116px; border-radius: 50%; background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.2); z-index: 22; touch-action: none; }
+    .joy-knob { position: absolute; top: 38px; left: 38px; width: 40px; height: 40px; border-radius: 50%; background: rgba(251, 191, 36, 0.8); box-shadow: 0 4px 12px rgba(0,0,0,0.5); pointer-events: none; }
+    .mob-actions { position: fixed; right: 16px; bottom: 74px; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; z-index: 22; }
+    .act-circle { width: 62px; height: 62px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); background: rgba(239, 68, 68, 0.82); color: #fff; font-size: 24px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(0,0,0,0.45); cursor: pointer; }
+    .act-circle:active { transform: scale(0.92); }
+    .act-small { width: 48px; height: 48px; font-size: 18px; background: rgba(30, 41, 59, 0.85); }
+
+    .target-hint { position: fixed; top: 55%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.68); padding: 4px 12px; border-radius: 99px; font-size: 12px; font-weight: 700; color: #fde68a; pointer-events: none; opacity: 0; transition: opacity 0.15s; z-index: 15; }
+    .target-hint.show { opacity: 1; }
+    .toast { position: fixed; top: 18%; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.92); border: 1.5px solid #fbbf24; color: #fbbf24; padding: 7px 16px; border-radius: 12px; font-size: 13px; font-weight: 800; pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 90; }
+
+    .overlay { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.84); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+    .overlay.hidden { display: none; }
+    .panel { background: #1e293b; border: 2px solid rgba(251, 191, 36, 0.55); border-radius: 18px; padding: 16px; width: 100%; max-width: 380px; max-height: 88vh; overflow-y: auto; box-shadow: 0 18px 40px rgba(0,0,0,0.75); }
+    .panel h2, .panel h3 { margin: 0 0 10px; text-align: center; color: #fbbf24; }
+    .craft-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(255,255,255,0.14); padding: 8px 10px; border-radius: 12px; margin-bottom: 7px; font-size: 12px; }
+    .nick-inp { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.28); background: rgba(15,23,42,0.8); color: #fff; font-size: 14px; margin-bottom: 10px; outline: none; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div class="crosshair"></div>
+  <div class="target-hint" id="target-hint">Дерево [Удар]</div>
+  <div class="toast" id="toast">+15 Дерева</div>
+
+  <div class="hud-top">
+    <div class="bars-box">
+      <div class="bar-row"><span>❤️</span><div class="bar-bg"><div class="bar-fill" id="hp-bar" style="width:100%;background:#ef4444;"></div></div><span id="hp-txt">100</span></div>
+      <div class="bar-row"><span>🍖</span><div class="bar-bg"><div class="bar-fill" id="food-bar" style="width:100%;background:#f59e0b;"></div></div><span id="food-txt">100</span></div>
+      <div class="bar-row"><span>💧</span><div class="bar-bg"><div class="bar-fill" id="water-bar" style="width:100%;background:#38bdf8;"></div></div><span id="water-txt">100</span></div>
+      <div style="font-size:10px;opacity:0.75;margin-top:2px;" id="time-txt">☀️ День 1 · 12:00</div>
+    </div>
+
+    <div class="res-box">
+      <div class="pill">🪵 <span id="res-wood">0</span></div>
+      <div class="pill">🪨 <span id="res-stone">0</span></div>
+      <div class="pill">⚙️ <span id="res-scrap">0</span></div>
+      <div class="pill">🥩 <span id="res-meat">2</span></div>
+      <button class="hud-btn" id="open-craft-btn">🔨 Крафт</button>
+      <button class="hud-btn sec" id="open-lb-btn">🏆</button>
+    </div>
+  </div>
+
+  <div class="joy-zone" id="joy-zone"><div class="joy-knob" id="joy-knob"></div></div>
+  <div class="mob-actions">
+    <button class="act-circle act-small" id="btn-jump">⬆️</button>
+    <button class="act-circle" id="btn-hit">🪓</button>
+  </div>
+
+  <div class="hotbar" id="hotbar"></div>
+
+  <div class="overlay" id="start-modal">
+    <div class="panel" style="text-align:center;">
+      <h2>🏝 RUST 3D: Остров</h2>
+      <p style="font-size:12.5px;opacity:0.85;line-height:1.4;margin:0 0 12px;">
+        Добывай дерево и камень, разбивай бочки, крафти топор, кирку, копьё и строй базу. Остерегайся волков и ночного холода!
+      </p>
+      <input type="text" class="nick-inp" id="player-nick" maxlength="16" placeholder="Ваш никнейм выжившего" />
+      <button class="hud-btn" id="play-btn" style="width:100%;padding:12px;font-size:15px;">▶ Начать выживание</button>
+      <div style="font-size:11px;opacity:0.65;margin-top:10px;">
+        ПК: WASD — ход, Мышь (клик по экрану) — обзор, ЛКМ — удар, C — крафт<br>
+        Телефон: джойстик слева, обзор свайпом справа
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="craft-modal">
+    <div class="panel">
+      <h3>🔨 Верстак и Строительство</h3>
+      <div id="craft-list"></div>
+      <button class="hud-btn sec" id="close-craft-btn" style="width:100%;padding:10px;margin-top:6px;">Закрыть</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="lb-modal">
+    <div class="panel">
+      <h3>🏆 Выжившие (Firebase)</h3>
+      <div id="lb-list" style="font-size:12.5px;margin-bottom:10px;">Загрузка...</div>
+      <button class="hud-btn sec" id="close-lb-btn" style="width:100%;padding:10px;">Закрыть</button>
+    </div>
+  </div>
+    <script>
+    document.write('<scr' + 'ipt src="https://cdnjs.' + 'cloudflare.com' + '/ajax/libs/three.js/r128/three.min.js"></scr' + 'ipt>');
+  </script>
+  <script>
+
+    const FB_URL = 'https://rust-226f5-default-rtdb.europe-west1.firebasedatabase.app';
+    const el = (id) => document.getElementById(id);
+
+    let uid = localStorage.getItem('r3d_uid') || ('surv_' + Math.floor(100000 + Math.random() * 900000));
+    localStorage.setItem('r3d_uid', uid);
+    let nick = localStorage.getItem('r3d_nick') || ('Выживший #' + uid.slice(-4));
+    el('player-nick').value = nick;
+
+    let state = JSON.parse(localStorage.getItem('r3d_save') || 'null') || {
+      hp: 100, food: 100, water: 100, days: 1, kills: 0,
+      wood: 0, stone: 0, scrap: 0, meat: 2,
+      slots: new Array(
+        { id: 'rock', name: 'Камень', icon: '🪨', dmg: 12, woodMult: 1, stoneMult: 1, count: 1 },
+        null, null, null, null, null
+      ),
+      activeSlot: 0,
+      builds: new Array()
+    };
+
+    function saveGame() {
+      localStorage.setItem('r3d_save', JSON.stringify(state));
+      fetch(`${FB_URL}/players/${uid}.json`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nick, days: state.days, kills: state.kills, scrap: state.scrap, ts: Date.now() })
+      }).catch(() => {});
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const t = el('toast');
+      t.textContent = msg; t.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 1600);
+    }
+
+    const RECIPES = new Array(
+      { id: 'axe', name: 'Каменный топор', icon: '🪓', desc: 'Рубит дерево в 2.5× быстрее', cost: { wood: 30, stone: 15 }, item: { id: 'axe', name: 'Топор', icon: '🪓', dmg: 22, woodMult: 2.5, stoneMult: 0.8, count: 1 } },
+      { id: 'pick', name: 'Каменная кирка', icon: '⛏️', desc: 'Добывает камень в 2.5× быстрее', cost: { wood: 30, stone: 15 }, item: { id: 'pick', name: 'Кирка', icon: '⛏️', dmg: 20, woodMult: 0.8, stoneMult: 2.5, count: 1 } },
+      { id: 'spear', name: 'Деревянное копьё', icon: '🔱', desc: 'Высокий урон по волкам (40)', cost: { wood: 45, stone: 0 }, item: { id: 'spear', name: 'Копьё', icon: '🔱', dmg: 40, woodMult: 0.5, stoneMult: 0.5, count: 1 } },
+      { id: 'found', name: 'Деревянный фундамент', icon: '🟫', desc: 'Ставит пол базы перед вами', cost: { wood: 40, stone: 0 }, build: 'foundation' },
+      { id: 'wall', name: 'Деревянная стена', icon: '🧱', desc: 'Ставит стену базы перед вами', cost: { wood: 35, stone: 0 }, build: 'wall' },
+      { id: 'camp', name: 'Костёр (лечение)', icon: '🔥', desc: 'Восстанавливает +40 HP и тепло', cost: { wood: 25, stone: 10 }, heal: 40 },
+      { id: 'eat', name: 'Пожарить мясо', icon: '🍖', desc: '+45 сытости и +25 воды', cost: { meat: 1 }, eat: true }
+    );
+
+    function renderHotbar() {
+      const hb = el('hotbar'); hb.innerHTML = '';
+      state.slots.forEach((sl, idx) => {
+        const d = document.createElement('div');
+        d.className = 'slot' + (state.activeSlot === idx ? ' active' : '');
+        d.innerHTML = `<span class="num">${idx + 1}</span>` + (sl ? `${sl.icon}${sl.count > 1 ? `<span class="cnt">${sl.count}</span>` : ''}` : '');
+        d.onclick = () => { state.activeSlot = idx; updateHandMesh(); renderHotbar(); };
+        hb.appendChild(d);
+      });
+    }
+
+    function updateHUD() {
+      el('hp-bar').style.width = Math.max(0, state.hp) + '%';
+      el('food-bar').style.width = Math.max(0, state.food) + '%';
+      el('water-bar').style.width = Math.max(0, state.water) + '%';
+      el('hp-txt').textContent = Math.ceil(state.hp);
+      el('food-txt').textContent = Math.ceil(state.food);
+      el('water-txt').textContent = Math.ceil(state.water);
+      el('res-wood').textContent = state.wood;
+      el('res-stone').textContent = state.stone;
+      el('res-scrap').textContent = state.scrap;
+      el('res-meat').textContent = state.meat;
+    }
+
+    const canvas = el('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x7dd3fc);
+    scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0085);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 260);
+    const yawObj = new THREE.Object3D();
+    const pitchObj = new THREE.Object3D();
+    yawObj.position.set(0, 2.2, 12);
+    yawObj.add(pitchObj);
+    pitchObj.add(camera);
+    scene.add(yawObj);
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x3f6212, 0.75);
+    scene.add(hemiLight);
+    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+    sunLight.position.set(40, 70, 30);
+    sunLight.castShadow = true;
+    scene.add(sunLight);
+
+    const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshLambertMaterial({ color: 0x0284c7 }));
+    waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.y = -0.4; scene.add(waterMesh);
+
+    const island = new THREE.Mesh(new THREE.CylinderGeometry(58, 72, 2.4, 32), new THREE.MeshLambertMaterial({ color: 0x4d7c0f }));
+    island.position.y = -1.2; island.receiveShadow = true; scene.add(island);
+
+    const beach = new THREE.Mesh(new THREE.CylinderGeometry(66, 74, 1.4, 32), new THREE.MeshLambertMaterial({ color: 0xfde047 }));
+    beach.position.y = -1.1; scene.add(beach);
+
+    const handGroup = new THREE.Group();
+    handGroup.position.set(0.38, -0.32, -0.58);
+    camera.add(handGroup);
+    let swingAnim = 0;
+
+    function updateHandMesh() {
+      handGroup.clear();
+      const tool = state.slots[state.activeSlot];
+      if (!tool) return;
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.06), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+      handle.rotation.x = 0.35; handGroup.add(handle);
+      if (tool.id === 'rock') {
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.12), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
+        rock.position.set(0, 0.16, -0.04); handGroup.add(rock);
+      } else if (tool.id === 'axe' || tool.id === 'pick') {
+        const head = new THREE.Mesh(new THREE.BoxGeometry(tool.id === 'pick' ? 0.28 : 0.18, 0.09, 0.05), new THREE.MeshLambertMaterial({ color: 0x64748b }));
+        head.position.set(0, 0.2, -0.04); handGroup.add(head);
+      } else if (tool.id === 'spear') {
+        handle.scale.y = 2.1;
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 6), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
+        tip.position.set(0, 0.52, -0.15); tip.rotation.x = 0.35; handGroup.add(tip);
+      }
+    }
+
+    const interactables = new Array();
+    const wolves = new Array();
+
+    function spawnTree(x, z) {
+      const grp = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 3.4, 7), new THREE.MeshLambertMaterial({ color: 0x713f12 }));
+      trunk.position.y = 1.7;
+      const leaves = new THREE.Mesh(new THREE.ConeGeometry(2.1, 4.4, 7), new THREE.MeshLambertMaterial({ color: 0x15803d }));
+      leaves.position.y = 4.6;
+      grp.add(trunk, leaves); grp.position.set(x, 0, z); scene.add(grp);
+      interactables.push({ mesh: grp, type: 'tree', name: 'Дерево', hp: 100, maxHp: 100 });
+    }
+
+    function spawnRock(x, z) {
+      const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35, 0), new THREE.MeshLambertMaterial({ color: 0x64748b }));
+      mesh.position.set(x, 0.85, z); mesh.scale.set(1.2, 0.85, 1); scene.add(mesh);
+      interactables.push({ mesh, type: 'stone', name: 'Каменная жила', hp: 120, maxHp: 120 });
+    }
+
+    function spawnBarrel(x, z) {
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.3, 10), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+      mesh.position.set(x, 0.65, z); scene.add(mesh);
+      interactables.push({ mesh, type: 'barrel', name: 'Бочка с лутом', hp: 30, maxHp: 30 });
+    }
+
+    function spawnWolf(x, z) {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.75, 1.5), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+      body.position.y = 0.65;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.6), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+      head.position.set(0, 0.95, 0.85);
+      grp.add(body, head); grp.position.set(x, 0, z); scene.add(grp);
+      const wObj = { mesh: grp, type: 'wolf', name: 'Дикий волк', hp: 80, maxHp: 80, atkCd: 0 };
+      wolves.push(wObj); interactables.push(wObj);
+    }
+
+    function placeBuildMesh(b) {
+      if (b.kind === 'foundation') {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 3.6), new THREE.MeshLambertMaterial({ color: 0x92400e }));
+        m.position.set(b.x, 0.17, b.z); scene.add(m);
+      } else if (b.kind === 'wall') {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.8, 0.28), new THREE.MeshLambertMaterial({ color: 0xb45309 }));
+        m.position.set(b.x, 1.4, b.z); m.rotation.y = b.ry || 0; scene.add(m);
+      }
+    }
+
+    for (let i = 0; i < 34; i++) { const a = Math.random() * Math.PI * 2, r = 8 + Math.random() * 44; spawnTree(Math.cos(a) * r, Math.sin(a) * r); }
+    for (let i = 0; i < 18; i++) { const a = Math.random() * Math.PI * 2, r = 10 + Math.random() * 42; spawnRock(Math.cos(a) * r, Math.sin(a) * r); }
+    for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2, r = 12 + Math.random() * 45; spawnBarrel(Math.cos(a) * r, Math.sin(a) * r); }
+    for (let i = 0; i < 5; i++) { const a = Math.random() * Math.PI * 2, r = 22 + Math.random() * 28; spawnWolf(Math.cos(a) * r, Math.sin(a) * r); }
+    (state.builds || new Array()).forEach(placeBuildMesh);
+    function renderCraftMenu() {
+      const box = el('craft-list'); box.innerHTML = '';
+      RECIPES.forEach(rec => {
+        const can = Object.entries(rec.cost).every(([k, v]) => (state[k] || 0) >= v);
+        const costTxt = Object.entries(rec.cost).filter(([, v]) => v > 0).map(([k, v]) => {
+          const ic = k === 'wood' ? '🪵' : (k === 'stone' ? '🪨' : (k === 'scrap' ? '⚙️' : '🥩'));
+          return `${ic}${v}`;
+        }).join(' ');
+        const row = document.createElement('div'); row.className = 'craft-row';
+        row.innerHTML = `<div><strong>${rec.icon} ${rec.name}</strong><br><span style="opacity:0.75;font-size:11px;">${rec.desc} · Цена: ${costTxt}</span></div>`;
+        const b = document.createElement('button'); b.className = 'hud-btn'; b.textContent = 'Создать';
+        b.disabled = !can; b.style.opacity = can ? '1' : '0.4';
+        b.onclick = () => {
+          Object.entries(rec.cost).forEach(([k, v]) => { state[k] -= v; });
+          if (rec.item) {
+            const empty = state.slots.findIndex(s => !s);
+            if (empty !== -1) { state.slots[empty] = { ...rec.item }; state.activeSlot = empty; }
+            else state.slots[state.activeSlot] = { ...rec.item };
+            updateHandMesh(); renderHotbar(); showToast(`Скрафчено: ${rec.name}!`);
+          } else if (rec.build) {
+            const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(yawObj.quaternion);
+            const bx = Math.round((yawObj.position.x + dir.x * 3.5) * 2) / 2;
+            const bz = Math.round((yawObj.position.z + dir.z * 3.5) * 2) / 2;
+            const bData = { kind: rec.build, x: bx, z: bz, ry: yawObj.rotation.y };
+            state.builds.push(bData);
+            placeBuildMesh(bData);
+            showToast(`Построено: ${rec.name}!`);
+          } else if (rec.heal) {
+            state.hp = Math.min(100, state.hp + rec.heal);
+            showToast(`🔥 Костёр: +${rec.heal} HP!`);
+          } else if (rec.eat) {
+            state.food = Math.min(100, state.food + 45);
+            state.water = Math.min(100, state.water + 25);
+            showToast('🍖 Вы поели! +45 сытости');
+          }
+          updateHUD(); saveGame(); renderCraftMenu();
+        };
+        row.appendChild(b); box.appendChild(row);
+      });
+    }
+
+    el('open-craft-btn').onclick = () => { if (document.pointerLockElement) document.exitPointerLock(); renderCraftMenu(); el('craft-modal').classList.remove('hidden'); };
+    el('close-craft-btn').onclick = () => el('craft-modal').classList.add('hidden');
+
+    el('open-lb-btn').onclick = async () => {
+      if (document.pointerLockElement) document.exitPointerLock();
+      el('lb-modal').classList.remove('hidden');
+      const box = el('lb-list'); box.innerHTML = 'Загрузка рейтинга...';
+      try {
+        const res = await fetch(`${FB_URL}/players.json`);
+        const data = await res.json() || {};
+        const arr = Object.values(data).sort((a, b) => (b.days || 0) - (a.days || 0) || (b.kills || 0) - (a.kills || 0)).slice(0, 15);
+        box.innerHTML = arr.length ? arr.map((p, i) => `<div class="craft-row"><span>${i + 1}. <strong>${p.nick}</strong></span><span>Дней: ${p.days || 1} · 🐺 ${p.kills || 0}</span></div>`).join('') : 'Пока нет записей';
+      } catch (e) { box.innerHTML = 'Ошибка загрузки сети'; }
+    };
+    el('close-lb-btn').onclick = () => el('lb-modal').classList.add('hidden');
+
+    const raycaster = new THREE.Raycaster();
+    function performHit() {
+      if (swingAnim > 0) return;
+      swingAnim = 1;
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const meshes = interactables.map(o => o.mesh);
+      const hits = raycaster.intersectObjects(meshes, true);
+      if (!hits.length || hits[0].distance > 4.2) return;
+
+      let hitMesh = hits[0].object;
+      while (hitMesh.parent && !interactables.some(o => o.mesh === hitMesh)) hitMesh = hitMesh.parent;
+      const obj = interactables.find(o => o.mesh === hitMesh);
+      if (!obj || obj.hp <= 0) return;
+
+      const tool = state.slots[state.activeSlot] || { dmg: 10, woodMult: 1, stoneMult: 1 };
+      let dmg = tool.dmg;
+      if (obj.type === 'tree') {
+        const gain = Math.round(12 * tool.woodMult);
+        state.wood += gain; dmg *= tool.woodMult;
+        showToast(`+${gain} 🪵 Дерева`);
+      } else if (obj.type === 'stone') {
+        const gain = Math.round(10 * tool.stoneMult);
+        state.stone += gain; dmg *= tool.stoneMult;
+        showToast(`+${gain} 🪨 Камня`);
+      } else if (obj.type === 'barrel') {
+        dmg = 30;
+      } else if (obj.type === 'wolf') {
+        showToast(`💥 Урон волку: -${dmg} HP`);
+      }
+
+      obj.hp -= dmg;
+      obj.mesh.scale.multiplyScalar(0.94);
+      setTimeout(() => { if (obj.mesh) obj.mesh.scale.divideScalar(0.94); }, 90);
+
+      if (obj.hp <= 0) {
+        scene.remove(obj.mesh);
+        const idx = interactables.indexOf(obj);
+        if (idx !== -1) interactables.splice(idx, 1);
+        if (obj.type === 'barrel') {
+          const sc = 8 + Math.floor(Math.random() * 12);
+          state.scrap += sc; state.meat += 1;
+          showToast(`🛢 Бочка разбита: +${sc} ⚙️ скрапа и +1 🥩!`);
+          setTimeout(() => spawnBarrel((Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80), 15000);
+        } else if (obj.type === 'wolf') {
+          state.kills++; state.meat += 3;
+          showToast('🐺 Волк повержен! +3 🥩 мяса');
+          const wi = wolves.indexOf(obj); if (wi !== -1) wolves.splice(wi, 1);
+          setTimeout(() => spawnWolf((Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80), 20000);
+        } else if (obj.type === 'tree') {
+          setTimeout(() => spawnTree((Math.random() - 0.5) * 85, (Math.random() - 0.5) * 85), 18000);
+        } else if (obj.type === 'stone') {
+          setTimeout(() => spawnRock((Math.random() - 0.5) * 85, (Math.random() - 0.5) * 85), 22000);
+        }
+      }
+      updateHUD(); saveGame();
+    }
+    const keys = {};
+    let velY = 0, onGround = true, gameStarted = false;
+    let joyX = 0, joyY = 0;
+
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code.startsWith('Digit')) {
+        const n = Number(e.code.replace('Digit', '')) - 1;
+        if (n >= 0 && n < 6) { state.activeSlot = n; updateHandMesh(); renderHotbar(); }
+      }
+      if (e.code === 'KeyC') el('open-craft-btn').click();
+      if (e.code === 'Space' && onGround) { velY = 7.5; onGround = false; }
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    canvas.addEventListener('click', () => {
+      if (!gameStarted) return;
+      if (el('craft-modal').classList.contains('hidden') && el('lb-modal').classList.contains('hidden')) {
+        if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+          try { canvas.requestPointerLock(); } catch (e) {}
+        }
+        performHit();
+      }
+    });
+    document.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement === canvas) {
+        yawObj.rotation.y -= e.movementX * 0.0024;
+        pitchObj.rotation.x = Math.max(-1.3, Math.min(1.3, pitchObj.rotation.x - e.movementY * 0.0024));
+      }
+    });
+
+    const joyZone = el('joy-zone'), joyKnob = el('joy-knob');
+    let joyTouchId = null;
+    joyZone.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches[0];
+      if (t) joyTouchId = t.identifier;
+    }, { passive: true });
+    joyZone.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          const r = joyZone.getBoundingClientRect();
+          const dx = t.clientX - (r.left + r.width / 2);
+          const dy = t.clientY - (r.top + r.height / 2);
+          const dist = Math.min(38, Math.hypot(dx, dy));
+          const ang = Math.atan2(dy, dx);
+          joyKnob.style.transform = `translate(${Math.cos(ang) * dist}px, ${Math.sin(ang) * dist}px)`;
+          joyX = (Math.cos(ang) * dist) / 38;
+          joyY = (Math.sin(ang) * dist) / 38;
+        }
+      }
+    }, { passive: true });
+    const resetJoy = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) { joyTouchId = null; joyX = 0; joyY = 0; joyKnob.style.transform = 'translate(0,0)'; }
+      }
+    };
+    joyZone.addEventListener('touchend', resetJoy);
+    joyZone.addEventListener('touchcancel', resetJoy);
+
+    let lookTouchId = null, lastLookX = 0, lastLookY = 0;
+    canvas.addEventListener('touchstart', (e) => {
+      for (const t of e.changedTouches) {
+        if (lookTouchId === null && t.clientX > window.innerWidth * 0.35) {
+          lookTouchId = t.identifier; lastLookX = t.clientX; lastLookY = t.clientY;
+        }
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) {
+          const dx = t.clientX - lastLookX, dy = t.clientY - lastLookY;
+          lastLookX = t.clientX; lastLookY = t.clientY;
+          yawObj.rotation.y -= dx * 0.0055;
+          pitchObj.rotation.x = Math.max(-1.3, Math.min(1.3, pitchObj.rotation.x - dy * 0.0055));
+        }
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchend', (e) => {
+      for (const t of e.changedTouches) if (t.identifier === lookTouchId) lookTouchId = null;
+    });
+
+    el('btn-hit').addEventListener('touchstart', (e) => { e.preventDefault(); performHit(); });
+    el('btn-hit').onclick = performHit;
+    el('btn-jump').addEventListener('touchstart', (e) => { e.preventDefault(); if (onGround) { velY = 7.5; onGround = false; } });
+    el('btn-jump').onclick = () => { if (onGround) { velY = 7.5; onGround = false; } };
+
+    el('play-btn').onclick = () => {
+      nick = el('player-nick').value.trim() || nick;
+      localStorage.setItem('r3d_nick', nick);
+      el('start-modal').classList.add('hidden');
+      gameStarted = true;
+      updateHandMesh(); renderHotbar(); updateHUD(); saveGame();
+    };
+
+    let lastTime = performance.now(), worldClock = 0.25, survivalTick = 0;
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (gameStarted) {
+        let moveZ = joyY + (keys['KeyS'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0);
+        let moveX = joyX + (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+        const len = Math.hypot(moveX, moveZ);
+        if (len > 1) { moveX /= len; moveZ /= len; }
+
+        const speed = 7.8;
+        const forward = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yawObj.rotation.y);
+        const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yawObj.rotation.y);
+        yawObj.position.addScaledVector(forward, moveZ * speed * dt);
+        yawObj.position.addScaledVector(right, moveX * speed * dt);
+
+        const rDist = Math.hypot(yawObj.position.x, yawObj.position.z);
+        if (rDist > 62) {
+          yawObj.position.x *= 62 / rDist;
+          yawObj.position.z *= 62 / rDist;
+        }
+
+        velY -= 19 * dt;
+        yawObj.position.y += velY * dt;
+        if (yawObj.position.y <= 1.8) { yawObj.position.y = 1.8; velY = 0; onGround = true; }
+
+        if (swingAnim > 0) {
+          swingAnim -= dt * 4.5;
+          handGroup.rotation.x = -Math.sin(Math.max(0, swingAnim) * Math.PI) * 1.1;
+          if (swingAnim <= 0) { swingAnim = 0; handGroup.rotation.x = 0; }
+        }
+
+        wolves.forEach(w => {
+          const d = w.mesh.position.distanceTo(yawObj.position);
+          if (d < 16 && d > 1.9) {
+            w.mesh.lookAt(yawObj.position.x, 0, yawObj.position.z);
+            w.mesh.translateZ(4.2 * dt);
+          } else if (d <= 1.9) {
+            w.atkCd -= dt;
+            if (w.atkCd <= 0) {
+              w.atkCd = 1.4;
+              state.hp = Math.max(0, state.hp - 12);
+              showToast('🐺 Волк укусил вас! -12 HP');
+              updateHUD();
+            }
+          }
+        });
+
+        raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+        const hits = raycaster.intersectObjects(interactables.map(o => o.mesh), true);
+        const hintEl = el('target-hint');
+        if (hits.length && hits[0].distance <= 4.2) {
+          let hm = hits[0].object;
+          while (hm.parent && !interactables.some(o => o.mesh === hm)) hm = hm.parent;
+          const obj = interactables.find(o => o.mesh === hm);
+          if (obj) { hintEl.textContent = `${obj.name} (${Math.ceil(obj.hp)} HP)`; hintEl.classList.add('show'); }
+        } else hintEl.classList.remove('show');
+
+        worldClock += dt * 0.004;
+        if (worldClock >= 1) { worldClock = 0; state.days++; saveGame(); }
+        const sunAngle = worldClock * Math.PI * 2;
+        const dayFactor = Math.max(0.15, Math.sin(sunAngle) * 0.5 + 0.5);
+        sunLight.intensity = dayFactor * 1.25;
+        hemiLight.intensity = 0.25 + dayFactor * 0.55;
+        const skyCol = new THREE.Color(0x0f172a).lerp(new THREE.Color(0x7dd3fc), dayFactor);
+        scene.background = skyCol; scene.fog.color = skyCol;
+
+        const hr = Math.floor(worldClock * 24);
+        el('time-txt').textContent = `${dayFactor > 0.45 ? '☀️' : '🌙'} День ${state.days} · ${String(hr).padStart(2, '0')}:00`;
+
+        survivalTick += dt;
+        if (survivalTick >= 3) {
+          survivalTick = 0;
+          state.food = Math.max(0, state.food - 0.8);
+          state.water = Math.max(0, state.water - 1.1);
+          if (state.food === 0 || state.water === 0) state.hp = Math.max(0, state.hp - 3);
+          if (state.hp <= 0) {
+            alert(`Вы погибли на ${state.days}-й день! Начинаем заново.`);
+            localStorage.removeItem('r3d_save');
+            location.reload();
+          }
+          updateHUD();
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate(performance.now());
+  </script>
+</body>
+</html>
