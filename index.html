@@ -30,9 +30,14 @@
     .slot .num { position: absolute; top: 2px; left: 4px; font-size: 9px; opacity: 0.7; font-weight: 700; }
     .slot .cnt { position: absolute; bottom: 1px; right: 4px; font-size: 10px; font-weight: 800; color: #fbbf24; }
 
-    .joy-zone { position: fixed; left: 16px; bottom: 72px; width: 116px; height: 116px; border-radius: 50%; background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.2); z-index: 22; touch-action: none; }
+        .joy-zone { position: fixed; left: 16px; bottom: 72px; width: 116px; height: 116px; border-radius: 50%; background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.2); z-index: 22; touch-action: none; display: none; }
     .joy-knob { position: absolute; top: 38px; left: 38px; width: 40px; height: 40px; border-radius: 50%; background: rgba(251, 191, 36, 0.8); box-shadow: 0 4px 12px rgba(0,0,0,0.5); pointer-events: none; }
-    .mob-actions { position: fixed; right: 16px; bottom: 74px; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; z-index: 22; }
+    .mob-actions { position: fixed; right: 16px; bottom: 74px; display: none; flex-direction: column; gap: 10px; align-items: flex-end; z-index: 22; }
+    @media (hover: none) and (pointer: coarse) {
+      .joy-zone { display: block; }
+      .mob-actions { display: flex; }
+    }
+
     .act-circle { width: 62px; height: 62px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); background: rgba(239, 68, 68, 0.82); color: #fff; font-size: 24px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(0,0,0,0.45); cursor: pointer; }
     .act-circle:active { transform: scale(0.92); }
     .act-small { width: 48px; height: 48px; font-size: 18px; background: rgba(30, 41, 59, 0.85); }
@@ -59,9 +64,11 @@
     <div class="bars-box">
       <div class="bar-row"><span>❤️</span><div class="bar-bg"><div class="bar-fill" id="hp-bar" style="width:100%;background:#ef4444;"></div></div><span id="hp-txt">100</span></div>
       <div class="bar-row"><span>🍖</span><div class="bar-bg"><div class="bar-fill" id="food-bar" style="width:100%;background:#f59e0b;"></div></div><span id="food-txt">100</span></div>
-      <div class="bar-row"><span>💧</span><div class="bar-bg"><div class="bar-fill" id="water-bar" style="width:100%;background:#38bdf8;"></div></div><span id="water-txt">100</span></div>
+           <div class="bar-row"><span>💧</span><div class="bar-bg"><div class="bar-fill" id="water-bar" style="width:100%;background:#38bdf8;"></div></div><span id="water-txt">100</span></div>
+      <div class="bar-row" id="rad-row" style="display:none;"><span>☢️</span><div class="bar-bg"><div class="bar-fill" id="rad-bar" style="width:0%;background:#a3e635;"></div></div><span id="rad-txt">0</span></div>
       <div style="font-size:10px;opacity:0.75;margin-top:2px;" id="time-txt">☀️ День 1 · 12:00</div>
     </div>
+
 
             <div class="res-box">
       <div class="pill">🪵 <span id="res-wood">0</span></div>
@@ -87,11 +94,14 @@
   </div>
 
   <div class="joy-zone" id="joy-zone"><div class="joy-knob" id="joy-knob"></div></div>
-  <div class="mob-actions">
+      <div class="mob-actions">
+    <button class="act-circle act-small" id="btn-plan" title="Сменить чертёж / Повернуть [R]">🔄</button>
     <button class="act-circle act-small" id="btn-use" title="Взаимодействие [E]">✋</button>
     <button class="act-circle act-small" id="btn-jump">⬆️</button>
     <button class="act-circle" id="btn-hit">🪓</button>
   </div>
+
+
 
   <div class="hotbar" id="hotbar"></div>
 
@@ -133,27 +143,25 @@
     const FB_URL = 'https://rust-226f5-default-rtdb.europe-west1.firebasedatabase.app';
     const el = (id) => document.getElementById(id);
 
-    let uid = localStorage.getItem('r3d_uid') || ('surv_' + Math.floor(100000 + Math.random() * 900000));
-    localStorage.setItem('r3d_uid', uid);
-    let nick = localStorage.getItem('r3d_nick') || ('Выживший #' + uid.slice(-4));
-    el('player-nick').value = nick;
-
        let uid = localStorage.getItem('r3d_uid') || ('surv_' + Math.floor(100000 + Math.random() * 900000));
     localStorage.setItem('r3d_uid', uid);
     let nick = localStorage.getItem('r3d_nick') || ('Выживший #' + uid.slice(-4));
     el('player-nick').value = nick;
 
-    let state = JSON.parse(localStorage.getItem('r3d_save') || 'null') || {
-      hp: 100, food: 100, water: 100, days: 1, kills: 0, armor: 0,
+
+       let state = JSON.parse(localStorage.getItem('r3d_save') || 'null') || {
+      hp: 100, food: 100, water: 100, rad: 0, days: 1, kills: 0, armor: 0,
       wood: 0, stone: 0, metalOre: 0, metal: 0, sulfur: 0, cloth: 0, scrap: 0, meat: 2, ammo: 0,
       bag: null,
       slots: new Array(
-        { id: 'rock', name: 'Камень', icon: '🪨', dmg: 14, woodMult: 1, stoneMult: 1, count: 1 },
+        { id: 'rock', name: 'Камень', icon: '🪨', dmg: 15, woodMult: 1, stoneMult: 1, count: 1 },
         null, null, null, null, null
       ),
       activeSlot: 0,
       builds: new Array()
     };
+    state.rad = state.rad || 0;
+
     state.metalOre = state.metalOre || 0;
     state.metal = state.metal || 0;
     state.sulfur = state.sulfur || 0;
@@ -178,31 +186,33 @@
       toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 1700);
     }
 
+        let craftCat = 'all';
     const RECIPES = new Array(
-      { id: 'axe', name: 'Каменный топор', icon: '🪓', desc: 'Только для рубки дерева (2.8×)', cost: { wood: 30, stone: 15 }, item: { id: 'axe', name: 'Топор', icon: '🪓', dmg: 24, woodMult: 2.8, stoneMult: 0.1, count: 1 } },
-      { id: 'pick', name: 'Каменная кирка', icon: '⛏️', desc: 'Только для камня и руды (2.8×)', cost: { wood: 30, stone: 15 }, item: { id: 'pick', name: 'Кирка', icon: '⛏️', dmg: 22, woodMult: 0.1, stoneMult: 2.8, count: 1 } },
-      { id: 'spear', name: 'Деревянное копьё', icon: '🔱', desc: 'Ближний бой и бочки (45 урона)', cost: { wood: 45 }, item: { id: 'spear', name: 'Копьё', icon: '🔱', dmg: 45, woodMult: 0, stoneMult: 0, count: 1 } },
-      { id: 'hammer', name: 'Киянка строителя', icon: '🔨', desc: 'Удар по стене/двери — апгрейд (Дерево→Камень→Металл)', cost: { wood: 25 }, item: { id: 'hammer', name: 'Киянка', icon: '🔨', dmg: 5, woodMult: 0, stoneMult: 0, count: 1 } },
-      { id: 'bow', name: 'Охотничий лук', icon: '🏹', desc: 'Дальний бой (55 урона, тратит 1🔸)', cost: { wood: 50, cloth: 15 }, item: { id: 'bow', name: 'Лук', icon: '🏹', dmg: 55, ranged: true, range: 65, woodMult: 0, stoneMult: 0, count: 1 } },
-      { id: 'revolver', name: 'Револьвер', icon: '🔫', desc: 'Пистолет (65 урона, тратит 1🔸)', cost: { metal: 40, scrap: 15 }, item: { id: 'revolver', name: 'Револьвер', icon: '🔫', dmg: 65, ranged: true, range: 95, woodMult: 0, stoneMult: 0, count: 1 } },
-      { id: 'ak47', name: 'Штурмовой AK-47', icon: '💥', desc: 'Автомат (85 урона, тратит 1🔸)', cost: { metal: 120, wood: 40, scrap: 45 }, item: { id: 'ak47', name: 'AK-47', icon: '💥', dmg: 85, ranged: true, range: 140, woodMult: 0, stoneMult: 0, count: 1 } },
-      { id: 'ammo', name: 'Патроны / Стрелы (×12)', icon: '🔸', desc: 'Боеприпасы для лука и оружия', cost: { wood: 15, stone: 10, sulfur: 5 }, ammoPack: 12 },
-      { id: 'c4', name: 'Взрывчатка C4 (Рейд)', icon: '💣', desc: 'Сносит любую стену или дверь по прицелу!', cost: { sulfur: 80, metal: 40, cloth: 20 }, item: { id: 'c4', name: 'C4', icon: '💣', dmg: 500, woodMult: 0, stoneMult: 0, count: 1 } },
-      { id: 'armor_w', name: 'Деревянная броня (+25%)', icon: '🛡️', desc: 'Снижает входящий урон на 25%', cost: { wood: 60, cloth: 15 }, armorVal: 0.25 },
-      { id: 'armor_m', name: 'Металлическая броня (+50%)', icon: '🦺', desc: 'Снижает входящий урон на 50%', cost: { metal: 75, cloth: 25 }, armorVal: 0.50 },
-      { id: 'bandage', name: 'Тканевый бинт (+25 HP)', icon: '🩹', desc: 'Быстрая перевязка ран', cost: { cloth: 10 }, heal: 25 },
-      { id: 'syringe', name: 'Медшприц (+60 HP)', icon: '💉', desc: 'Мгновенное лечение в бою', cost: { metal: 15, cloth: 15, scrap: 5 }, heal: 60 },
-      { id: 'found', name: 'Фундамент базы', icon: '🟫', desc: 'Ставит пол базы перед вами', cost: { wood: 40 }, build: 'foundation' },
-      { id: 'wall', name: 'Стена базы', icon: '🧱', desc: 'Ставит стену базы перед вами', cost: { wood: 35 }, build: 'wall' },
-      { id: 'door', name: 'Дверь с кодовым замком', icon: '🚪', desc: 'Открытие и смена 4-значного кода по [E] / ✋', cost: { wood: 45, metal: 15 }, build: 'door' },
-      { id: 'box', name: 'Большой ящик лута', icon: '📦', desc: 'Хранилище на базе ([E] / ✋)', cost: { wood: 50, metal: 10 }, build: 'box' },
-      { id: 'furnace', name: 'Плавильная печь', icon: '🔥', desc: 'Переплавляет руду металла в слитки по [E]', cost: { stone: 50, wood: 25 }, build: 'furnace' },
-      { id: 'tc', name: 'Шкаф с инструментами (TC)', icon: '🗄️', desc: 'Защищает территорию базы', cost: { wood: 80 }, build: 'tc' },
-      { id: 'bag', name: 'Спальный мешок', icon: '🛏️', desc: 'Точка возрождения на вашей базе', cost: { cloth: 30 }, build: 'bag' },
-      { id: 'wb2', name: 'Верстак 2-го уровня', icon: '🛠️', desc: 'Ускоряет переработку и плавку на базе', cost: { metal: 60, scrap: 30 }, build: 'wb2' },
-      { id: 'camp', name: 'Костёр (+40 HP)', icon: '🏕️', desc: 'Согревает и восстанавливает здоровье', cost: { wood: 25, stone: 10 }, heal: 40 },
-      { id: 'eat', name: 'Пожарить мясо', icon: '🍖', desc: '+45 сытости и +25 воды', cost: { meat: 1 }, eat: true }
+      { id: 'plan_craft', cat: 'tools', name: 'План постройки', icon: '📄', desc: 'Строительство базы голограммой ([R] — смена элемента)', cost: { wood: 20 }, item: { id: 'plan', name: 'План постройки', icon: '📄', dmg: 0, woodMult: 0, stoneMult: 0, count: 1 } },
+      { id: 'hammer', cat: 'tools', name: 'Киянка строителя', icon: '🔨', desc: 'Удар по стене/проёму — апгрейд (Солома→Дерево→Камень→Металл)', cost: { wood: 25 }, item: { id: 'hammer', name: 'Киянка', icon: '🔨', dmg: 5, woodMult: 0, stoneMult: 0, count: 1 } },
+      { id: 'axe', cat: 'tools', name: 'Каменный топор', icon: '🪓', desc: 'Добыча дерева (2.8×)', cost: { wood: 30, stone: 15 }, item: { id: 'axe', name: 'Топор', icon: '🪓', dmg: 26, woodMult: 2.8, stoneMult: 0.1, count: 1 } },
+      { id: 'pick', cat: 'tools', name: 'Каменная кирка', icon: '⛏️', desc: 'Добыча камня и руд (2.8×)', cost: { wood: 30, stone: 15 }, item: { id: 'pick', name: 'Кирка', icon: '⛏️', dmg: 24, woodMult: 0.1, stoneMult: 2.8, count: 1 } },
+      { id: 'spear', cat: 'weapons', name: 'Деревянное копьё', icon: '🔱', desc: 'Ближний бой и бочки (48 урона)', cost: { wood: 45 }, item: { id: 'spear', name: 'Копьё', icon: '🔱', dmg: 48, woodMult: 0, stoneMult: 0, count: 1 } },
+      { id: 'bow', cat: 'weapons', name: 'Охотничий лук', icon: '🏹', desc: 'Дальний бой (60 урона, тратит 1🔸)', cost: { wood: 50, cloth: 15 }, item: { id: 'bow', name: 'Лук', icon: '🏹', dmg: 60, ranged: true, range: 75, woodMult: 0, stoneMult: 0, count: 1 } },
+      { id: 'revolver', cat: 'weapons', name: 'Револьвер', icon: '🔫', desc: 'Пистолет (70 урона, тратит 1🔸)', cost: { metal: 40, scrap: 15 }, item: { id: 'revolver', name: 'Револьвер', icon: '🔫', dmg: 70, ranged: true, range: 105, woodMult: 0, stoneMult: 0, count: 1 } },
+      { id: 'ak47', cat: 'weapons', needWb2: true, name: 'Штурмовой AK-47 [ВБ-2]', icon: '💥', desc: 'Требует Верстак 2-го ур. (90 урона, тратит 1🔸)', cost: { metal: 120, wood: 40, scrap: 45 }, item: { id: 'ak47', name: 'AK-47', icon: '💥', dmg: 90, ranged: true, range: 150, woodMult: 0, stoneMult: 0, count: 1 } },
+      { id: 'ammo', cat: 'weapons', name: 'Патроны / Стрелы (×12)', icon: '🔸', desc: 'Боеприпасы для лука и оружия', cost: { wood: 15, stone: 10, sulfur: 5 }, ammoPack: 12 },
+      { id: 'c4', cat: 'weapons', needWb2: true, name: 'Взрывчатка C4 [ВБ-2]', icon: '💣', desc: 'Требует Верстак 2-го ур. Сносит стену или дверь!', cost: { sulfur: 80, metal: 40, cloth: 20 }, item: { id: 'c4', name: 'C4', icon: '💣', dmg: 500, woodMult: 0, stoneMult: 0, count: 1 } },
+      { id: 'armor_w', cat: 'meds', name: 'Деревянная броня (+25%)', icon: '🛡️', desc: 'Защита от урона и радиации +25%', cost: { wood: 60, cloth: 15 }, armorVal: 0.25 },
+      { id: 'armor_m', cat: 'meds', name: 'Металлическая броня (+50%)', icon: '🦺', desc: 'Защита от урона и радиации +50%', cost: { metal: 75, cloth: 25 }, armorVal: 0.50 },
+      { id: 'bandage', cat: 'meds', name: 'Тканевый бинт (+25 HP)', icon: '🩹', desc: 'Быстрая перевязка ран', cost: { cloth: 10 }, heal: 25 },
+      { id: 'syringe', cat: 'meds', name: 'Медшприц (+60 HP)', icon: '💉', desc: 'Мгновенное лечение в бою', cost: { metal: 15, cloth: 15, scrap: 5 }, heal: 60 },
+      { id: 'antirad', cat: 'meds', name: 'Антирад-таблетки (-100 ☢️)', icon: '💊', desc: 'Полностью выводят радиацию и +20 воды', cost: { cloth: 10, scrap: 5 }, antirad: true },
+      { id: 'door', cat: 'base', name: 'Дверь с кодовым замком', icon: '🚪', desc: 'Ставится в проём, код по [E] / ✋', cost: { wood: 45, metal: 15 }, build: 'door' },
+      { id: 'box', cat: 'base', name: 'Большой ящик лута', icon: '📦', desc: 'Хранилище на базе ([E] / ✋)', cost: { wood: 50, metal: 10 }, build: 'box' },
+      { id: 'furnace', cat: 'base', name: 'Плавильная печь', icon: '🔥', desc: 'Переплавляет руду металла в слитки по [E]', cost: { stone: 50, wood: 25 }, build: 'furnace' },
+      { id: 'tc', cat: 'base', name: 'Шкаф с инструментами (TC)', icon: '🗄️', desc: 'Защищает территорию базы', cost: { wood: 80 }, build: 'tc' },
+      { id: 'bag', cat: 'base', name: 'Спальный мешок', icon: '🛏️', desc: 'Точка возрождения на вашей базе', cost: { cloth: 30 }, build: 'bag' },
+      { id: 'wb2', cat: 'base', name: 'Верстак 2-го уровня', icon: '🛠️', desc: 'Открывает крафт AK-47 и C4 на базе', cost: { metal: 60, scrap: 30 }, build: 'wb2' },
+      { id: 'camp', cat: 'base', name: 'Костёр (+40 HP)', icon: '🏕️', desc: 'Согревает и восстанавливает здоровье', cost: { wood: 25, stone: 10 }, heal: 40 },
+      { id: 'eat', cat: 'meds', name: 'Пожарить мясо', icon: '🍖', desc: '+45 сытости и +25 воды', cost: { meat: 1 }, eat: true }
     );
+
 
     function renderHotbar() {
       const hb = el('hotbar'); hb.innerHTML = '';
@@ -229,9 +239,14 @@
       el('res-sulfur').textContent = state.sulfur;
       el('res-cloth').textContent = state.cloth;
       el('res-scrap').textContent = state.scrap;
-      el('res-meat').textContent = state.meat;
+            el('res-meat').textContent = state.meat;
       el('res-ammo').textContent = state.ammo;
+      const rVal = Math.round(state.rad || 0);
+      el('rad-row').style.display = rVal > 0 ? 'flex' : 'none';
+      el('rad-bar').style.width = Math.min(100, rVal) + '%';
+      el('rad-txt').textContent = rVal;
     }
+
 
 
            // Реалистичные многослойные звуки в стиле Rust (WebAudio API + генератор шума и резонансные фильтры)
@@ -545,9 +560,48 @@
         tip.rotation.x = -Math.PI / 2;
         tip.position.z = -0.78;
         spearObj.add(shaft, bind, tip);
-        spearObj.position.set(0.02, 0.06, -0.18);
+                spearObj.position.set(0.02, 0.06, -0.18);
         spearObj.rotation.set(0.08, 0.06, 0);
         handGroup.add(spearObj);
+           } else if (tool.id === 'plan') {
+        const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.01, 0.24), new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 }));
+        sheet.rotation.x = 0.55;
+        const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.25, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+        roll.position.set(-0.15, 0.02, 0);
+        roll.rotation.set(0.55, 0, Math.PI / 2);
+        handGroup.add(sheet, roll);
+      } else if (tool.id === 'hammer') {
+        const h1 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.42, 8), woodMat);
+        const h2 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.22), woodMat);
+        h2.position.set(0, 0.2, 0);
+        handGroup.add(h1, h2);
+
+      } else if (tool.id === 'bow') {
+        const arc = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.02, 8, 20, Math.PI), woodMat);
+        arc.rotation.z = -Math.PI / 2;
+        const str = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.72, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+        str.position.x = -0.02;
+        handGroup.add(arc, str);
+      } else if (tool.id === 'revolver' || tool.id === 'ak47') {
+        const gunMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.28 });
+        const len = tool.id === 'ak47' ? 0.68 : 0.34;
+        const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, len), gunMat);
+        barrel.position.set(0, 0.05, -len * 0.4);
+        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.07), woodMat);
+        grip.position.set(0, -0.05, -0.05);
+        grip.rotation.x = 0.25;
+        handGroup.add(barrel, grip);
+        if (tool.id === 'ak47') {
+          const mag = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.18, 0.08), gunMat);
+          mag.position.set(0, -0.08, -0.26);
+          mag.rotation.x = -0.35;
+          handGroup.add(mag);
+        }
+      } else if (tool.id === 'c4') {
+        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.16), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 }));
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.02), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+        led.position.set(0, 0.04, -0.085);
+        handGroup.add(pack, led);
       }
     }
 
@@ -623,10 +677,22 @@
         cone.position.y = t.y; cone.castShadow = true; cone.receiveShadow = true;
         grp.add(cone);
       });
+      const xMark = new THREE.Group();
+      const xMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.09, 0.05), xMat); b1.rotation.z = Math.PI / 4;
+      const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.09, 0.05), xMat); b2.rotation.z = -Math.PI / 4;
+      xMark.add(b1, b2);
+      xMark.visible = false;
 
-          const xMark = new THREE.Group();
+      grp.add(xMark);
+      grp.position.set(x, getTerrainY(x, z), z);
+      scene.add(grp);
+      const tObj = { mesh: grp, spotMesh: xMark, spotActive: false, combo: 0, radius: 0.75, type: 'tree', name: 'Сосна', hp: 100, maxHp: 100 };
+      interactables.push(tObj);
+    }
 
     function spawnRock(x, z, oreType = 'stone') {
+
       const grp = new THREE.Group();
       const isMetal = oreType === 'metal_ore';
       const isSulfur = oreType === 'sulfur_ore';
@@ -758,27 +824,236 @@
     }
 
 
-    function spawnWolf(x, z) {
+        function spawnWolf(x, z) {
       const grp = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.75, 1.5), new THREE.MeshLambertMaterial({ color: 0x334155 }));
-      body.position.y = 0.65;
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.6), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-      head.position.set(0, 0.95, 0.85);
-      grp.add(body, head); grp.position.set(x, getTerrainY(x, z), z); scene.add(grp);
-      const wObj = { mesh: grp, type: 'wolf', name: 'Дикий волк', hp: 80, maxHp: 80, atkCd: 0 };
+      const furMat = new THREE.MeshStandardMaterial({ map: barkTex, color: 0x475569, roughness: 0.88 });
+      const darkFur = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 1.15, 10), furMat);
+      torso.rotation.x = Math.PI / 2; torso.position.set(0, 0.66, 0); torso.castShadow = true;
+      const chest = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 1), furMat);
+      chest.position.set(0, 0.7, 0.38);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 0.42, 8), furMat);
+      neck.position.set(0, 0.88, 0.65); neck.rotation.x = 0.55;
+      const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 1), darkFur);
+      head.position.set(0, 1.02, 0.86);
+      const snout = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.34, 8), darkFur);
+      snout.rotation.x = Math.PI / 2; snout.position.set(0, 0.98, 1.08);
+      const earL = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 5), darkFur);
+      earL.position.set(-0.12, 1.22, 0.82);
+      const earR = earL.clone(); earR.position.x = 0.12;
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), eyeMat);
+      eyeL.position.set(-0.11, 1.06, 1.0);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.11;
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.55, 6), darkFur);
+      tail.position.set(0, 0.65, -0.72); tail.rotation.x = -2.3;
+
+      const legs = new Array();
+      [[-0.18, 0.38], [0.18, 0.38], [-0.18, -0.38], [0.18, -0.38]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.05, 0.58, 7), darkFur);
+        leg.position.set(lx, 0.29, lz); leg.castShadow = true;
+        grp.add(leg); legs.push(leg);
+      });
+
+      grp.add(torso, chest, neck, head, snout, earL, earR, eyeL, eyeR, tail);
+      grp.position.set(x, getTerrainY(x, z), z);
+      scene.add(grp);
+      const wObj = { mesh: grp, legs, type: 'wolf', name: 'Дикий волк', hp: 80, maxHp: 80, atkCd: 0 };
       wolves.push(wObj); interactables.push(wObj);
     }
 
-    function placeBuildMesh(b) {
-      const gy = getTerrainY(b.x, b.z);
-      if (b.kind === 'foundation') {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 3.6), new THREE.MeshLambertMaterial({ color: 0x92400e }));
-        m.position.set(b.x, gy + 0.17, b.z); scene.add(m);
-      } else if (b.kind === 'wall') {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.8, 0.28), new THREE.MeshLambertMaterial({ color: 0xb45309 }));
-        m.position.set(b.x, gy + 1.4, b.z); m.rotation.y = b.ry || 0; scene.add(m);
+
+           const PLAN_MODES = [
+      { kind: 'foundation', name: 'Фундамент', cost: 25 },
+      { kind: 'wall', name: 'Глухая стена', cost: 20 },
+      { kind: 'doorway', name: 'Дверной проём', cost: 20 },
+      { kind: 'roof', name: 'Потолок / Крыша', cost: 20 }
+    ];
+    let planIdx = 0, planRot = 0;
+
+    function getTierMat(tier) {
+      if (tier === 1) return new THREE.MeshStandardMaterial({ map: sandTex, color: 0xd97706, roughness: 0.95 }); // Солома (Twig)
+      if (tier === 2) return new THREE.MeshStandardMaterial({ map: barkTex, color: 0x92400e, roughness: 0.85 }); // Дерево
+      if (tier === 3) return new THREE.MeshStandardMaterial({ map: stoneTex, color: 0x94a3b8, roughness: 0.72 }); // Камень
+      return new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.82, roughness: 0.32 }); // Металл
+    }
+
+    function getSnapPose() {
+      const dir = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yawObj.rotation.y);
+      const rawX = yawObj.position.x + dir.x * 3.8;
+      const rawZ = yawObj.position.z + dir.z * 3.8;
+      const grid = 3.6;
+      const snapAngle = Math.round(yawObj.rotation.y / (Math.PI / 2)) * (Math.PI / 2) + planRot;
+      const mode = PLAN_MODES[planIdx].kind;
+      let sx = Math.round(rawX / grid) * grid;
+      let sz = Math.round(rawZ / grid) * grid;
+      if (mode === 'wall' || mode === 'doorway') {
+        sx += Math.sin(snapAngle) * (grid * 0.5);
+        sz += Math.cos(snapAngle) * (grid * 0.5);
+      }
+      return { x: +sx.toFixed(2), z: +sz.toFixed(2), ry: snapAngle, kind: mode };
+    }
+
+    const ghostMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45, wireframe: false });
+    const ghostGroup = new THREE.Group();
+    scene.add(ghostGroup);
+
+    function updateBuildGhost() {
+      ghostGroup.clear();
+      const tool = state.slots[state.activeSlot];
+      if (!gameStarted || !tool || tool.id !== 'plan') { ghostGroup.visible = false; return; }
+      ghostGroup.visible = true;
+      const pose = getSnapPose();
+      const gy = getTerrainY(pose.x, pose.z);
+      if (pose.kind === 'foundation') {
+        const g = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 3.6), ghostMat);
+        g.position.set(pose.x, gy + 0.17, pose.z);
+        ghostGroup.add(g);
+      } else if (pose.kind === 'wall') {
+        const g = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.9, 0.26), ghostMat);
+        g.position.set(pose.x, gy + 1.45, pose.z); g.rotation.y = pose.ry;
+        ghostGroup.add(g);
+      } else if (pose.kind === 'doorway') {
+        const l = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.9, 0.26), ghostMat); l.position.set(-1.25, 1.45, 0);
+        const r = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.9, 0.26), ghostMat); r.position.set(1.25, 1.45, 0);
+        const t = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 0.26), ghostMat); t.position.set(0, 2.65, 0);
+        const frame = new THREE.Group(); frame.add(l, r, t);
+        frame.position.set(pose.x, gy, pose.z); frame.rotation.y = pose.ry;
+        ghostGroup.add(frame);
+      } else if (pose.kind === 'roof') {
+        const g = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.24, 3.6), ghostMat);
+        g.position.set(pose.x, gy + 2.9, pose.z); g.rotation.y = pose.ry;
+        ghostGroup.add(g);
       }
     }
+
+    function placeBuildMesh(b) {
+      if (b.mesh) scene.remove(b.mesh);
+      const gy = getTerrainY(b.x, b.z);
+      const mat = getTierMat(b.tier || 1);
+      let m;
+      if (b.kind === 'foundation') {
+        m = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 3.6), mat);
+        m.position.set(b.x, gy + 0.17, b.z);
+      } else if (b.kind === 'wall') {
+        m = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.9, 0.26), mat);
+        m.position.set(b.x, gy + 1.45, b.z); m.rotation.y = b.ry || 0;
+      } else if (b.kind === 'doorway') {
+        m = new THREE.Group();
+        const l = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.9, 0.26), mat); l.position.set(-1.25, 1.45, 0);
+        const r = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.9, 0.26), mat); r.position.set(1.25, 1.45, 0);
+        const t = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 0.26), mat); t.position.set(0, 2.65, 0);
+        m.add(l, r, t);
+        m.position.set(b.x, gy, b.z); m.rotation.y = b.ry || 0;
+      } else if (b.kind === 'roof') {
+        m = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.24, 3.6), mat);
+        m.position.set(b.x, gy + 2.9, b.z); m.rotation.y = b.ry || 0;
+      } else if (b.kind === 'door') {
+
+        m = new THREE.Group();
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.4, 0.16), mat);
+        leaf.position.set(b.isOpen ? 0.65 : 0, 1.2, b.isOpen ? 0.65 : 0);
+        if (b.isOpen) leaf.rotation.y = Math.PI / 2;
+        const lock = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.22), new THREE.MeshBasicMaterial({ color: b.isOpen ? 0x22c55e : 0xef4444 }));
+        lock.position.set(0.45, 1.25, 0);
+        m.add(leaf, lock);
+        m.position.set(b.x, gy, b.z); m.rotation.y = b.ry || 0;
+      } else if (b.kind === 'box') {
+        m = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.8, 0.85), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 }));
+        m.position.set(b.x, gy + 0.4, b.z); m.rotation.y = b.ry || 0;
+      } else if (b.kind === 'furnace') {
+        m = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 1.45, 12), new THREE.MeshStandardMaterial({ map: stoneTex, color: 0x57534e, roughness: 0.85 }));
+        m.position.set(b.x, gy + 0.72, b.z);
+      } else if (b.kind === 'tc') {
+        m = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.85, 0.75), new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 }));
+        m.position.set(b.x, gy + 0.92, b.z); m.rotation.y = b.ry || 0;
+      } else if (b.kind === 'bag') {
+        m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 2.0), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 }));
+        m.position.set(b.x, gy + 0.09, b.z); m.rotation.y = b.ry || 0;
+      } else if (b.kind === 'wb2') {
+        m = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.05, 0.95), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.4 }));
+        m.position.set(b.x, gy + 0.52, b.z); m.rotation.y = b.ry || 0;
+      }
+      if (m) {
+        m.castShadow = true; m.receiveShadow = true;
+        scene.add(m);
+        b.mesh = m;
+      }
+    }
+
+    // 3D-Монумент «Радиостанция» в центре острова (x=0, z=-18): ангар, радиовышка, переработчик Recycler, военные ящики и учёные
+    const scientists = new Array();
+    function buildMonument() {
+      const mx = 0, mz = -18;
+      const monGrp = new THREE.Group();
+      const concMat = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0x64748b, roughness: 0.85 });
+      const rustMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, metalness: 0.6, roughness: 0.5 });
+
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(22, 0.3, 18), concMat);
+      pad.position.set(mx, 0.15, mz); pad.receiveShadow = true;
+      const backW = new THREE.Mesh(new THREE.BoxGeometry(16, 5.2, 0.5), concMat);
+      backW.position.set(mx, 2.6, mz - 6); backW.castShadow = true;
+      const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 5.2, 11), concMat);
+      sideL.position.set(mx - 8, 2.6, mz - 0.5);
+      const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 5.2, 11), concMat);
+      sideR.position.set(mx + 8, 2.6, mz - 0.5);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(16.8, 0.4, 11.8), rustMat);
+      roof.position.set(mx, 5.3, mz - 0.5);
+
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 1.1, 24, 6), rustMat);
+      tower.position.set(mx + 10, 12, mz - 6);
+      const dish = new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.4, 16, 1, true), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, side: THREE.DoubleSide }));
+      dish.position.set(mx + 10, 21, mz - 5);
+      dish.rotation.x = Math.PI / 3;
+
+      const recMesh = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.5, 1.4), new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.7, roughness: 0.35 }));
+      recMesh.position.set(mx - 4.5, 0.9, mz - 3.5);
+      interactables.push({ mesh: recMesh, radius: 1.2, type: 'recycler', name: 'Переработчик Recycler ([E] / ✋)', hp: 9999, maxHp: 9999 });
+
+      monGrp.add(pad, backW, sideL, sideR, roof, tower, dish, recMesh);
+      scene.add(monGrp);
+
+      function spawnMilCrate(cx, cz) {
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.75, 0.8), new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.6 }));
+        crate.position.set(cx, 0.65, cz); crate.castShadow = true;
+        scene.add(crate);
+        interactables.push({ mesh: crate, radius: 0.8, type: 'mil_crate', name: 'Военный ящик ([E] / удар)', hp: 20, maxHp: 20 });
+      }
+      spawnMilCrate(mx + 4.5, mz - 3.5);
+      spawnMilCrate(mx, mz - 4.2);
+
+           function spawnScientist(sx, sz) {
+        const sGrp = new THREE.Group();
+        const suitMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.45 });
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.7 });
+        const visorMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, roughness: 0.2 });
+
+        const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.85, 8), suitMat); legL.position.set(-0.15, 0.42, 0);
+        const legR = legL.clone(); legR.position.x = 0.15;
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.21, 0.78, 10), suitMat); torso.position.set(0, 1.22, 0);
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.55, 8), darkMat); tank.position.set(0, 1.28, -0.24);
+        const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.65, 8), suitMat);
+        armL.position.set(-0.3, 1.25, 0.18); armL.rotation.x = -0.9;
+        const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.65, 8), suitMat);
+        armR.position.set(0.3, 1.25, 0.18); armR.rotation.x = -0.9;
+        const gun = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.65), darkMat); gun.position.set(0.15, 1.22, 0.45);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), suitMat); head.position.set(0, 1.82, 0);
+        const visor = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), visorMat); visor.position.set(0, 1.82, 0.09);
+
+        sGrp.add(legL, legR, torso, tank, armL, armR, gun, head, visor);
+        sGrp.position.set(sx, 0, sz);
+        scene.add(sGrp);
+        const sci = { mesh: sGrp, type: 'scientist', name: 'Учёный Cobalt (NPC)', hp: 110, maxHp: 110, atkCd: 0 };
+        scientists.push(sci);
+        interactables.push(sci);
+      }
+
+      spawnScientist(mx - 3, mz + 3);
+      spawnScientist(mx + 4, mz + 2);
+    }
+    buildMonument();
+
 
 
         for (let i = 0; i < 95; i++) { const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 138; spawnTree(Math.cos(a) * r, Math.sin(a) * r); }
@@ -796,13 +1071,28 @@
     for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2, r = 32 + Math.random() * 115; spawnWolf(Math.cos(a) * r, Math.sin(a) * r); }
 
     (state.builds || new Array()).forEach(placeBuildMesh);
-    function renderCraftMenu() {
+        function renderCraftMenu() {
       const box = el('craft-list'); box.innerHTML = '';
-      RECIPES.forEach(rec => {
-        const can = Object.entries(rec.cost).every(([k, v]) => (state[k] || 0) >= v);
-        const costTxt = Object.entries(rec.cost).filter(([, v]) => v > 0).map(([k, v]) => {
-          const ic = k === 'wood' ? '🪵' : (k === 'stone' ? '🪨' : (k === 'scrap' ? '⚙️' : '🥩'));
-          return `${ic}${v}`;
+      const hasWb2 = (state.builds || new Array()).some(b => b.kind === 'wb2');
+      const tabs = document.createElement('div');
+      tabs.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;justify-content:center;';
+      [['all', 'Все'], ['tools', 'Инструменты'], ['weapons', 'Оружие'], ['meds', 'Броня/Мед'], ['base', 'База']].forEach(([cid, cname]) => {
+        const tb = document.createElement('button');
+        tb.className = 'hud-btn' + (craftCat === cid ? '' : ' sec');
+        tb.style.cssText = 'padding:4px 8px;font-size:11px;';
+        tb.textContent = cname;
+        tb.onclick = () => { craftCat = cid; renderCraftMenu(); };
+        tabs.appendChild(tb);
+      });
+      box.appendChild(tabs);
+
+      RECIPES.filter(r => craftCat === 'all' || r.cat === craftCat).forEach(rec => {
+        const wbOk = !rec.needWb2 || hasWb2;
+        const can = wbOk && Object.entries(rec.cost).every(([k, v]) => (state[k] || 0) >= v);
+
+               const costTxt = Object.entries(rec.cost).filter(([, v]) => v > 0).map(([k, v]) => {
+          const icons = { wood: '🪵', stone: '🪨', metalOre: '⛏️', metal: '🔩', sulfur: '💛', cloth: '🌿', scrap: '⚙️', meat: '🥩' };
+          return `${icons[k] || k}${v}`;
         }).join(' ');
         const row = document.createElement('div'); row.className = 'craft-row';
         row.innerHTML = `<div><strong>${rec.icon} ${rec.name}</strong><br><span style="opacity:0.75;font-size:11px;">${rec.desc} · Цена: ${costTxt}</span></div>`;
@@ -815,22 +1105,39 @@
             if (empty !== -1) { state.slots[empty] = { ...rec.item }; state.activeSlot = empty; }
             else state.slots[state.activeSlot] = { ...rec.item };
             updateHandMesh(); renderHotbar(); showToast(`Скрафчено: ${rec.name}!`);
+          } else if (rec.ammoPack) {
+            state.ammo += rec.ammoPack;
+            showToast(`🔸 Скрафчено +${rec.ammoPack} боеприпасов!`);
+          } else if (rec.armorVal) {
+            state.armor = Math.max(state.armor || 0, rec.armorVal);
+            showToast(`🛡️ Надета броня: защита ${Math.round(state.armor * 100)}%!`);
           } else if (rec.build) {
             const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(yawObj.quaternion);
             const bx = Math.round((yawObj.position.x + dir.x * 3.5) * 2) / 2;
             const bz = Math.round((yawObj.position.z + dir.z * 3.5) * 2) / 2;
-            const bData = { kind: rec.build, x: bx, z: bz, ry: yawObj.rotation.y };
+            const bData = { kind: rec.build, x: bx, z: bz, ry: yawObj.rotation.y, tier: 1, hp: 200, code: null, isOpen: false };
+            if (rec.build === 'bag') {
+              state.bag = { x: bx, z: bz };
+              showToast('🛏️ Спальный мешок установлен! Возрождение привязано к базе.');
+            } else {
+              showToast(`Построено: ${rec.name}!`);
+            }
             state.builds.push(bData);
             placeBuildMesh(bData);
-            showToast(`Построено: ${rec.name}!`);
-                   } else if (rec.heal) {
+          } else if (rec.heal) {
+
             state.hp = Math.min(100, state.hp + rec.heal);
             showToast(`🔥 Костёр: +${rec.heal} HP!`);
+                    } else if (rec.antirad) {
+            state.rad = 0;
+            state.water = Math.min(100, state.water + 20);
+            showToast('💊 Радиация выведена (0 ☢️)!');
           } else if (rec.eat) {
             state.food = Math.min(100, state.food + 45);
             state.water = Math.min(100, state.water + 25);
             showToast('🍖 Вы поели! +45 сытости');
           }
+
           playSfx('craft');
           updateHUD(); saveGame(); renderCraftMenu();
 
@@ -855,24 +1162,178 @@
     };
     el('close-lb-btn').onclick = () => el('lb-modal').classList.add('hidden');
 
-       const raycaster = new THREE.Raycaster();
+           const remotePlayers = {};
+    const raycaster = new THREE.Raycaster();
+
+    function interactTarget() {
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      for (const b of (state.builds || new Array())) {
+        const d = Math.hypot(yawObj.position.x - b.x, yawObj.position.z - b.z);
+        if (d > 4.2) continue;
+        if (b.kind === 'door') {
+          if (!b.code) {
+            const c = prompt('Установите 4-значный код для замка двери:', '1234');
+            if (c && /^\d{4}$/.test(c)) {
+              b.code = c; b.isOpen = true; placeBuildMesh(b); saveGame();
+              showToast(`🔐 Код ${c} установлен! Дверь открыта.`);
+            }
+          } else {
+            const inp = prompt('Введите 4-значный код замка:');
+            if (inp === b.code) {
+              b.isOpen = !b.isOpen; placeBuildMesh(b); saveGame();
+              showToast(b.isOpen ? '🔓 Дверь открыта' : '🔒 Дверь закрыта');
+            } else if (inp !== null) {
+              playSfx('hurt'); showToast('❌ Неверный код замка!');
+            }
+          }
+          return;
+        } else if (b.kind === 'furnace') {
+          if (state.metalOre >= 10 && state.wood >= 5) {
+            state.metalOre -= 10; state.wood -= 5; state.metal += 10;
+            playSfx('craft'); updateHUD(); saveGame();
+            showToast('🔥 Печь переплавила: -10 ⛏️ руды → +10 🔩 металла!');
+          } else {
+            showToast('🔥 Для плавки нужно 10 ⛏️ руды металла и 5 🪵 дерева');
+          }
+          return;
+        } else if (b.kind === 'box') {
+          showToast(`📦 Ящик базы в порядке · Прочность: ${b.hp || 200} HP`);
+          return;
+        }
+      }
+      const hits = raycaster.intersectObjects(interactables.map(o => o.mesh), true);
+      if (hits.length && hits[0].distance <= 4.5) {
+        let hm = hits[0].object;
+        while (hm.parent && !interactables.some(o => o.mesh === hm)) hm = hm.parent;
+        const obj = interactables.find(o => o.mesh === hm);
+        if (obj && obj.type === 'recycler') {
+          if (state.scrap >= 5 || state.metalOre >= 10) {
+            const bonus = state.metalOre >= 10 ? 15 : 8;
+            if (state.metalOre >= 10) { state.metalOre -= 10; state.metal += 15; }
+            else { state.scrap -= 5; state.metal += 12; state.sulfur += 6; }
+            playSfx('craft'); updateHUD(); saveGame();
+            showToast(`♻️ Переработчик выдал +${bonus} 🔩 металла!`);
+          } else {
+            showToast('♻️ Положите 10 ⛏️ руды или 5 ⚙️ скрапа (нажмите [E])');
+          }
+        } else if (obj && obj.type === 'mil_crate') {
+          obj.hp = 0;
+          scene.remove(obj.mesh);
+          interactables.splice(interactables.indexOf(obj), 1);
+          state.scrap += 25; state.metal += 20; state.ammo += 12;
+          playSfx('craft'); updateHUD(); saveGame();
+          showToast('🎁 Военный ящик: +25 ⚙️ скрапа, +20 🔩 металла, +12 🔸!');
+        }
+      }
+    }
+
     function performHit() {
       if (swingAnim > 0) return;
-      swingAnim = 1;
-      playSfx('swing');
-      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-      const meshes = interactables.map(o => o.mesh);
-      const hits = raycaster.intersectObjects(meshes, true);
-      if (!hits.length || hits[0].distance > 4.4) return;
+      const tool = state.slots[state.activeSlot] || { id: 'hand', name: 'Руки', dmg: 10, woodMult: 0.4, stoneMult: 0.4 };
 
-      const hitPoint = hits[0].point;
-      let hitMesh = hits[0].object;
-      while (hitMesh.parent && !interactables.some(o => o.mesh === hitMesh)) hitMesh = hitMesh.parent;
-      const obj = interactables.find(o => o.mesh === hitMesh);
+ if (tool.ranged) {
+           swingAnim = 1;
+      playSfx(tool.ranged ? 'stone' : 'swing', tool.id === 'ak47' ? 3 : 1);
+      yawObj.updateMatrixWorld(true);
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const maxRange = tool.ranged ? (tool.range || 85) : 5.0;
+
+      // 1. PvP по онлайн-игрокам
+      try {
+        for (const [pUid, pData] of Object.entries(remotePlayers)) {
+          if (!pData || !pData.mesh) continue;
+          const pHits = raycaster.intersectObject(pData.mesh, true);
+          if (pHits.length && pHits[0].distance <= maxRange) {
+            spawnParticles(pHits[0].point, 0xef4444, 14);
+            playSfx('hurt');
+            showToast(`🎯 Попадание по ${pData.nick}: -${tool.dmg} HP!`);
+            fetch(`${FB_URL}/pvpHits/${pUid}.json`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ from: nick, dmg: tool.dmg, ts: Date.now() })
+            }).catch(() => {});
+            return;
+          }
+        }
+      } catch (e) {}
+
+      // 2. Киянка (апгрейд построек) и C4 (рейд построек)
+      if (tool.id === 'hammer' || tool.id === 'c4') {
+        try {
+          for (let bi = (state.builds || new Array()).length - 1; bi >= 0; bi--) {
+            const b = state.builds[bi];
+            if (!b || !b.mesh) continue;
+            const bHits = raycaster.intersectObject(b.mesh, true);
+            if (bHits.length && bHits[0].distance <= 5.0) {
+              if (tool.id === 'hammer') {
+                const nextTier = (b.tier || 1) + 1;
+                if (nextTier === 2 && state.wood >= 35) {
+                  state.wood -= 35; b.tier = 2; b.hp = 250; placeBuildMesh(b);
+                  playSfx('craft'); updateHUD(); saveGame();
+                  showToast('🪵 Улучшено в ДЕРЕВО (-35 🪵)!');
+                } else if (nextTier === 3 && state.stone >= 45) {
+                  state.stone -= 45; b.tier = 3; b.hp = 500; placeBuildMesh(b);
+                  playSfx('craft'); updateHUD(); saveGame();
+                  showToast('🪨 Улучшено в КАМЕНЬ (-45 🪨)!');
+                } else if (nextTier === 4 && state.metal >= 45) {
+                  state.metal -= 45; b.tier = 4; b.hp = 1000; placeBuildMesh(b);
+                  playSfx('craft'); updateHUD(); saveGame();
+                  showToast('🔩 Улучшено в МЕТАЛЛ (-45 🔩)!');
+                } else {
+                  showToast(nextTier > 4 ? '✅ Максимальный уровень (Металл)' : 'Нужно: 35 🪵 (Дерево) / 45 🪨 (Камень) / 45 🔩 (Металл)');
+                }
+                return;
+              } else if (tool.id === 'c4') {
+                spawnParticles(bHits[0].point, 0xf97316, 28);
+                playSfx('hurt');
+                scene.remove(b.mesh);
+                state.builds.splice(bi, 1);
+                state.slots[state.activeSlot] = null;
+                updateHandMesh(); renderHotbar(); saveGame();
+                showToast('💥 ВЗРЫВ C4! Постройка уничтожена!');
+                return;
+              }
+            }
+          }
+        } catch (e) {}
+      }
+
+      // 3. Поиск цели: точный луч + запасной конус захвата прицела по всем объектам
+      const validObjs = interactables.filter(o => o && o.mesh && o.hp > 0);
+      const meshes = validObjs.map(o => o.mesh);
+      const hits = raycaster.intersectObjects(meshes, true);
+      let obj = null;
+      let hitPoint = null;
+
+      if (hits.length && hits[0].distance <= maxRange) {
+        hitPoint = hits[0].point;
+        let hitMesh = hits[0].object;
+        while (hitMesh.parent && !validObjs.some(o => o.mesh === hitMesh)) hitMesh = hitMesh.parent;
+        obj = validObjs.find(o => o.mesh === hitMesh);
+      }
+
+      if (!obj) {
+        const camDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+        const camPos = camera.getWorldPosition(new THREE.Vector3());
+        let bestDist = maxRange;
+        for (const cand of validObjs) {
+          const targetCenter = cand.mesh.position.clone().add(new THREE.Vector3(0, 0.9, 0));
+          const toTarget = targetCenter.sub(camPos);
+          const dist = toTarget.length();
+          if (dist <= bestDist && toTarget.normalize().dot(camDir) > 0.91) {
+            bestDist = dist;
+            obj = cand;
+            hitPoint = cand.mesh.position.clone().add(new THREE.Vector3(0, 0.9, 0));
+          }
+        }
+      }
+
       if (!obj || obj.hp <= 0) return;
 
-            const tool = state.slots[state.activeSlot] || { id: 'hand', name: 'Руки', dmg: 8, woodMult: 0.4, stoneMult: 0.4 };
+
+
+
       let dmg = tool.dmg;
+
 
       // Копьём нельзя добывать дерево, камень и руду — как в настоящем Rust
       if ((obj.type === 'tree' && tool.woodMult <= 0) || ((obj.type === 'stone' || obj.type === 'metal_ore' || obj.type === 'sulfur_ore') && tool.stoneMult <= 0)) {
@@ -943,15 +1404,14 @@
           playSfx('stone', 0);
           showToast(`+${gain} ${resLabel} (бей в ✨!)`);
         }
-           } else if (obj.type === 'barrel') {
+                 } else if (obj.type === 'barrel') {
         dmg = Math.max(18, tool.dmg);
         playSfx('barrel', 1);
         spawnParticles(hitPoint, obj.isFuel ? 0xef4444 : 0x3b82f6, 14);
-
-      } else if (obj.type === 'wolf') {
+      } else if (obj.type === 'wolf' || obj.type === 'scientist') {
         playSfx('hurt');
         spawnParticles(hitPoint, 0xdc2626, 12);
-        showToast(`💥 Урон волку: -${dmg} HP`);
+        showToast(`💥 Урон (${obj.name}): -${dmg} HP`);
       }
 
       obj.hp -= dmg;
@@ -966,13 +1426,21 @@
           const sc = 8 + Math.floor(Math.random() * 12);
           state.scrap += sc; state.meat += 1;
           showToast(`🛢 Бочка разбита: +${sc} ⚙️ скрапа и +1 🥩!`);
-          setTimeout(() => spawnBarrel((Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80), 15000);
+          setTimeout(() => spawnBarrel((Math.random() - 0.5) * 240, (Math.random() - 0.5) * 240), 15000);
+        } else if (obj.type === 'scientist') {
+          state.kills++; state.scrap += 18; state.ammo += 10; state.metal += 15;
+          showToast('🧪 Учёный повержен! +18 ⚙️, +15 🔩, +10 🔸');
+          const si = scientists.indexOf(obj); if (si !== -1) scientists.splice(si, 1);
+          setTimeout(() => buildMonument(), 45000);
+        } else if (obj.type === 'mil_crate') {
+          state.scrap += 25; state.metal += 20; state.ammo += 12;
+          showToast('🎁 Военный ящик: +25 ⚙️, +20 🔩, +12 🔸!');
         } else if (obj.type === 'wolf') {
           state.kills++; state.meat += 3;
           showToast('🐺 Волк повержен! +3 🥩 мяса');
           const wi = wolves.indexOf(obj); if (wi !== -1) wolves.splice(wi, 1);
-          setTimeout(() => spawnWolf((Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80), 20000);
-               } else if (obj.type === 'tree') {
+          setTimeout(() => spawnWolf((Math.random() - 0.5) * 240, (Math.random() - 0.5) * 240), 20000);
+        } else if (obj.type === 'tree') {
           setTimeout(() => spawnTree((Math.random() - 0.5) * 260, (Math.random() - 0.5) * 260), 18000);
         } else if (obj.type === 'stone' || obj.type === 'metal_ore' || obj.type === 'sulfur_ore') {
           const k = obj.type;
@@ -980,21 +1448,39 @@
         }
       }
 
-      updateHUD(); saveGame();
+           updateHUD(); saveGame();
     }
+
     const keys = {};
     let velY = 0, onGround = true, gameStarted = false;
+
     let joyX = 0, joyY = 0;
 
     window.addEventListener('keydown', (e) => {
+      if (document.activeElement === el('chat-inp')) return;
       keys[e.code] = true;
       if (e.code.startsWith('Digit')) {
         const n = Number(e.code.replace('Digit', '')) - 1;
         if (n >= 0 && n < 6) { state.activeSlot = n; updateHandMesh(); renderHotbar(); }
       }
-      if (e.code === 'KeyC') el('open-craft-btn').click();
+            if (e.code === 'KeyC') el('open-craft-btn').click();
+      if (e.code === 'KeyE') interactTarget();
+      if (e.code === 'KeyR') cycleBuildPlan();
       if (e.code === 'Space' && onGround) { velY = 7.5; onGround = false; }
     });
+
+    function cycleBuildPlan() {
+      const tool = state.slots[state.activeSlot];
+      if (tool && tool.id === 'plan') {
+        planIdx = (planIdx + 1) % PLAN_MODES.length;
+        showToast(`📄 Чертёж: ${PLAN_MODES[planIdx].name} (${PLAN_MODES[planIdx].cost} 🪵)`);
+      } else {
+        planRot += Math.PI / 2;
+        showToast('🔄 Поворот постройки на 90°');
+      }
+    }
+
+
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
     canvas.addEventListener('click', () => {
@@ -1063,18 +1549,84 @@
       for (const t of e.changedTouches) if (t.identifier === lookTouchId) lookTouchId = null;
     });
 
-    el('btn-hit').addEventListener('touchstart', (e) => { e.preventDefault(); performHit(); });
+         el('btn-hit').addEventListener('touchstart', (e) => { e.preventDefault(); performHit(); });
     el('btn-hit').onclick = performHit;
+    el('btn-use').addEventListener('touchstart', (e) => { e.preventDefault(); interactTarget(); });
+    el('btn-use').onclick = interactTarget;
+    el('btn-plan').addEventListener('touchstart', (e) => { e.preventDefault(); cycleBuildPlan(); });
+    el('btn-plan').onclick = cycleBuildPlan;
+
     el('btn-jump').addEventListener('touchstart', (e) => { e.preventDefault(); if (onGround) { velY = 7.5; onGround = false; } });
     el('btn-jump').onclick = () => { if (onGround) { velY = 7.5; onGround = false; } };
+
+    function sendChatMsg() {
+      const txt = el('chat-inp').value.trim();
+      if (!txt) return;
+      el('chat-inp').value = '';
+      fetch(`${FB_URL}/chat.json`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nick, text: txt, ts: Date.now() })
+      }).catch(() => {});
+    }
+    el('chat-send').onclick = sendChatMsg;
+    el('chat-inp').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChatMsg(); });
+
+    async function syncMultiplayer() {
+      if (!gameStarted) return;
+      try {
+        await fetch(`${FB_URL}/online/${uid}.json`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nick, x: +yawObj.position.x.toFixed(2), y: +yawObj.position.y.toFixed(2), z: +yawObj.position.z.toFixed(2), ry: +yawObj.rotation.y.toFixed(2), ts: Date.now() })
+        });
+        const onRes = await fetch(`${FB_URL}/online.json`);
+        const onData = await onRes.json() || {};
+        const now = Date.now();
+        for (const [id, p] of Object.entries(onData)) {
+          if (id === uid) continue;
+          if (!p || now - (p.ts || 0) > 15000) {
+            if (remotePlayers[id]) { scene.remove(remotePlayers[id].mesh); delete remotePlayers[id]; }
+            continue;
+          }
+          if (!remotePlayers[id]) {
+            const grp = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.45, 0.45), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 }));
+            body.position.y = 0.85;
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), new THREE.MeshStandardMaterial({ color: 0xfde68a }));
+            head.position.y = 1.85;
+            grp.add(body, head);
+            scene.add(grp);
+            remotePlayers[id] = { mesh: grp, nick: p.nick || 'Игрок' };
+          }
+          remotePlayers[id].mesh.position.set(p.x, (p.y || 1.8) - 1.8, p.z);
+          remotePlayers[id].mesh.rotation.y = p.ry || 0;
+        }
+        const hitRes = await fetch(`${FB_URL}/pvpHits/${uid}.json`);
+        const hitsData = await hitRes.json();
+        if (hitsData) {
+          await fetch(`${FB_URL}/pvpHits/${uid}.json`, { method: 'DELETE' });
+          for (const h of Object.values(hitsData)) {
+            const taken = Math.max(2, Math.round((h.dmg || 15) * (1 - (state.armor || 0))));
+            state.hp = Math.max(0, state.hp - taken);
+            playSfx('hurt');
+            showToast(`⚔️ ${h.from || 'Игрок'} атаковал вас: -${taken} HP!`);
+            updateHUD();
+          }
+        }
+        const chatRes = await fetch(`${FB_URL}/chat.json?orderBy="$key"&limitToLast=6`);
+        const chatData = await chatRes.json() || {};
+        el('chat-msgs').innerHTML = Object.values(chatData).map(m => `<div><strong style="color:#fbbf24;">${m.nick}:</strong> ${m.text}</div>`).join('');
+      } catch (e) {}
+    }
+    setInterval(syncMultiplayer, 1800);
 
     el('play-btn').onclick = () => {
       nick = el('player-nick').value.trim() || nick;
       localStorage.setItem('r3d_nick', nick);
       el('start-modal').classList.add('hidden');
       gameStarted = true;
-      updateHandMesh(); renderHotbar(); updateHUD(); saveGame();
+      updateHandMesh(); renderHotbar(); updateHUD(); saveGame(); syncMultiplayer();
     };
+
 
     let lastTime = performance.now(), worldClock = 0.25, survivalTick = 0;
     function animate(now) {
@@ -1108,18 +1660,28 @@
             yawObj.position.z += dz * push;
           }
         }
+                updateBuildGhost();
+        // Точные OBB-коллизии всех стен, дверных проёмов и закрытых дверей с учётом угла поворота
         for (const b of (state.builds || new Array())) {
-          if (b.kind === 'wall' || (b.kind === 'door' && !b.isOpen)) {
-            const dx = yawObj.position.x - b.x;
-            const dz = yawObj.position.z - b.z;
-            const dist = Math.hypot(dx, dz);
-            if (dist < 1.38 && dist > 0.0001) {
-              const push = (1.38 - dist) / dist;
-              yawObj.position.x += dx * push;
-              yawObj.position.z += dz * push;
-            }
+          const isSolidWall = b.kind === 'wall' || (b.kind === 'door' && !b.isOpen);
+          const isDoorway = b.kind === 'doorway';
+          if (!isSolidWall && !isDoorway) continue;
+          const ry = b.ry || 0;
+          const cos = Math.cos(-ry), sin = Math.sin(-ry);
+          const dx = yawObj.position.x - b.x;
+          const dz = yawObj.position.z - b.z;
+          const lx = dx * cos - dz * sin;
+          const lz = dx * sin + dz * cos;
+          const halfW = b.kind === 'door' ? 0.72 : 1.82;
+          const halfT = 0.56;
+          if (Math.abs(lx) < halfW && Math.abs(lz) < halfT) {
+            if (isDoorway && Math.abs(lx) < 0.52) continue; // Свободный проход в центр дверного проёма
+            const pushZ = (lz >= 0 ? 1 : -1) * (halfT - Math.abs(lz));
+            yawObj.position.x += Math.sin(ry) * pushZ;
+            yawObj.position.z += Math.cos(ry) * pushZ;
           }
         }
+
 
         // Физика 3D-частиц щепок, камней и металла
         for (let i = particles.length - 1; i >= 0; i--) {
@@ -1162,27 +1724,59 @@
           if (swingAnim <= 0) { swingAnim = 0; handGroup.rotation.x = 0; }
         }
 
-        wolves.forEach(w => {
+                wolves.forEach(w => {
           const d = w.mesh.position.distanceTo(yawObj.position);
-          if (d < 16 && d > 1.9) {
+          if (d < 18 && d > 2.0) {
             const wy = getTerrainY(w.mesh.position.x, w.mesh.position.z);
             w.mesh.position.y = wy;
             w.mesh.lookAt(yawObj.position.x, wy, yawObj.position.z);
-            w.mesh.translateZ(4.2 * dt);
+            w.mesh.translateZ(4.6 * dt);
             w.mesh.position.y = getTerrainY(w.mesh.position.x, w.mesh.position.z);
-          } else if (d <= 1.9) {
-
+            if (w.legs) {
+              const sw = Math.sin(now * 0.016) * 0.55;
+              w.legs[0].rotation.x = sw; w.legs[3].rotation.x = sw;
+              w.legs[1].rotation.x = -sw; w.legs[2].rotation.x = -sw;
+            }
+          } else if (d <= 2.0) {
             w.atkCd -= dt;
             if (w.atkCd <= 0) {
-              w.atkCd = 1.4;
-                           state.hp = Math.max(0, state.hp - 12);
+              w.atkCd = 1.3;
+              const dmgTaken = Math.max(2, Math.round(14 * (1 - (state.armor || 0))));
+              state.hp = Math.max(0, state.hp - dmgTaken);
               playSfx('hurt');
-              showToast('🐺 Волк укусил вас! -12 HP');
+              showToast(`🐺 Волк укусил вас! -${dmgTaken} HP`);
               updateHUD();
-
             }
           }
         });
+
+        scientists.forEach(s => {
+          const d = s.mesh.position.distanceTo(yawObj.position);
+          if (d < 24) {
+            s.mesh.lookAt(yawObj.position.x, 0, yawObj.position.z);
+            if (d > 7) s.mesh.translateZ(3.0 * dt);
+            s.atkCd -= dt;
+            if (s.atkCd <= 0) {
+              s.atkCd = 1.6;
+              const dmgTaken = Math.max(3, Math.round(15 * (1 - (state.armor || 0))));
+              state.hp = Math.max(0, state.hp - dmgTaken);
+              playSfx('hurt');
+              showToast(`🧪 Учёный Cobalt выстрелил в вас! -${dmgTaken} HP`);
+              updateHUD();
+            }
+          }
+        });
+
+        // Зона радиации на монументе (x=0, z=-18)
+        const distMon = Math.hypot(yawObj.position.x - 0, yawObj.position.z - (-18));
+        if (distMon < 12) {
+          const radGain = 6 * (1 - (state.armor || 0)) * dt;
+          state.rad = Math.min(100, (state.rad || 0) + radGain);
+          if (state.rad > 25) state.hp = Math.max(0, state.hp - (state.rad * 0.04) * dt);
+        } else if (state.rad > 0) {
+          state.rad = Math.max(0, state.rad - 1.5 * dt);
+        }
+
 
         raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
         const hits = raycaster.intersectObjects(interactables.map(o => o.mesh), true);
@@ -1207,17 +1801,26 @@
         const hr = Math.floor(worldClock * 24);
         el('time-txt').textContent = `${dayFactor > 0.45 ? '☀️' : '🌙'} День ${state.days} · ${String(hr).padStart(2, '0')}:00`;
 
-        survivalTick += dt;
+                survivalTick += dt;
         if (survivalTick >= 3) {
           survivalTick = 0;
           state.food = Math.max(0, state.food - 0.8);
           state.water = Math.max(0, state.water - 1.1);
           if (state.food === 0 || state.water === 0) state.hp = Math.max(0, state.hp - 3);
           if (state.hp <= 0) {
-            alert(`Вы погибли на ${state.days}-й день! Начинаем заново.`);
-            localStorage.removeItem('r3d_save');
-            location.reload();
+
+            if (state.bag) {
+              state.hp = 60; state.food = 50; state.water = 50;
+              yawObj.position.set(state.bag.x, getTerrainY(state.bag.x, state.bag.z) + 1.8, state.bag.z);
+              showToast('🛏️ Вы возродились на своём спальном мешке!');
+              saveGame();
+            } else {
+              alert(`Вы погибли на ${state.days}-й день! Начинаем заново.`);
+              localStorage.removeItem('r3d_save');
+              location.reload();
+            }
           }
+
           updateHUD();
         }
       }
